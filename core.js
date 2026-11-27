@@ -1,0 +1,217 @@
+/* Núcleo: utilitários, ícones, preferências, regras de tempo/prazo e exportação. */
+(function () {
+  'use strict';
+  var A = window.A = {};
+  A.appName = window.APP_NAME || 'Acompanha';
+  var $ = A.$ = function (s, r) { return (r || document).querySelector(s); };
+  A.$$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  A.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var pad = A.pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  A.newId = function () { return DB.newId(); };
+
+  /* ---------- Ícones ---------- */
+  var IC = {
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+    check: '<path d="M20 6L9 17l-5-5"/>',
+    edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+    x: '<path d="M18 6L6 18M6 6l12 12"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    tasks: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    dash: '<path d="M3 3v18h18M7 15v3M12 9v9M17 5v13"/>',
+    report: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6"/>',
+    fields: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2A5.5 5.5 0 0 1 21.5 20"/>',
+    eye: '<path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    up: '<path d="M18 15l-6-6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
+    alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'
+  };
+  A.ic = function (n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; };
+
+  /* ---------- Datas e tempo ---------- */
+  A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };
+  A.ts = function (d, t) { if (!d || !t) return null; var p = d.split('-'), q = t.split(':'); return new Date(+p[0], +p[1] - 1, +p[2], +q[0], +q[1]).getTime(); };
+  A.fmtDate = function (d) { if (!d) return '—'; var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
+  A.fmtTime = function (t) { if (!t) return '—'; var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  A.fmtDT = function (t) { if (!t) return ''; var d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  var WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  A.weekday = function (d) { var p = d.split('-'); return WD[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; };
+  A.fmtDur = function (ms) {
+    ms = Math.max(0, Math.round(ms / 1000));
+    var h = Math.floor(ms / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60;
+    if (h) return h + 'h ' + pad(m) + 'm';
+    if (m) return m + ' min';
+    return s + 's';
+  };
+  A.fmtClock = function (ms) {
+    ms = Math.max(0, Math.floor(ms / 1000));
+    return pad(Math.floor(ms / 3600)) + ':' + pad(Math.floor(ms % 3600 / 60)) + ':' + pad(ms % 60);
+  };
+  A.hours = function (ms) { return Math.round(ms / 360000) / 10; };
+
+  /* ---------- Tarefa: tempo e prazo ---------- */
+  A.worked = function (t, now) { var s = 0; (t.segs || []).forEach(function (g) { if (g.k === 'w') s += (g.e || now) - g.s; }); return s; };
+  A.paused = function (t, now) { var s = 0; (t.segs || []).forEach(function (g) { if (g.k === 'p') s += (g.e || now) - g.s; }); return s; };
+  A.pauseCount = function (t) { return (t.segs || []).filter(function (g) { return g.k === 'p'; }).length; };
+  A.startedAt = function (t) { return t.segs && t.segs.length ? t.segs[0].s : null; };
+  A.plannedEnd = function (t) { return A.ts(t.date, t.pEnd); };
+  A.plannedStart = function (t) { return A.ts(t.date, t.pStart); };
+
+  /* Estado do prazo — usado em cartões, notificações, dashboard e relatórios */
+  A.dl = function (t, now) {
+    var end = A.plannedEnd(t), warn = (A.prefs.warnMin || 15) * 60000;
+    if (t.status === 'done') {
+      if (!end) return { k: 'none', label: 'Concluída', cls: 'ok' };
+      var late = (t.doneAt || now) - end;
+      return late > 60000 ? { k: 'done-late', label: 'Concluída com ' + A.fmtDur(late) + ' de atraso', cls: 'bad', late: late }
+        : { k: 'done-ok', label: 'Concluída no prazo', cls: 'ok' };
+    }
+    if (end) {
+      if (now > end) return { k: 'overdue', label: 'Atrasada há ' + A.fmtDur(now - end), cls: 'bad', late: now - end };
+      if (end - now <= warn) return { k: 'soon', label: 'Vence em ' + A.fmtDur(end - now), cls: 'warn', left: end - now };
+    }
+    var ps = A.plannedStart(t);
+    if (t.status === 'todo' && ps && now > ps) return { k: 'late-start', label: 'Início atrasado ' + A.fmtDur(now - ps), cls: 'warn' };
+    if (end) return { k: 'ok', label: 'No prazo · até ' + t.pEnd, cls: 'ok', left: end - now };
+    return { k: 'none', label: 'Sem prazo', cls: '' };
+  };
+  A.STATUS = { todo: 'A fazer', running: 'Em andamento', paused: 'Pausada', done: 'Concluída' };
+
+  /* ---------- Campos personalizados ---------- */
+  A.FTYPES = { list: 'Lista de opções', text: 'Texto', number: 'Número', date: 'Data', bool: 'Sim / Não' };
+  A.cfVal = function (t, f) {
+    var v = t.cf && t.cf[f.id];
+    if (v === undefined || v === null || v === '') return '';
+    if (f.type === 'bool') return v ? 'Sim' : 'Não';
+    if (f.type === 'date') return A.fmtDate(v);
+    return String(v);
+  };
+  A.groupKeys = function (fields) {
+    var g = [['owner', 'Responsável'], ['team', 'Equipe'], ['status', 'Situação'], ['prazo', 'Prazo']];
+    fields.forEach(function (f) { if (f.type === 'list' || f.type === 'text') g.push(['f:' + f.id, f.name]); });
+    g.push(['day', 'Dia'], ['month', 'Mês']);
+    return g;
+  };
+  A.groupVal = function (t, key, fields, now) {
+    if (key === 'owner') return t.assignedName || 'Sem responsável';
+    if (key === 'team') return t.teamName || 'Sem equipe';
+    if (key === 'status') return A.STATUS[t.status];
+    if (key === 'prazo') { var k = A.dl(t, now).k; return ({ 'done-ok': 'No prazo', ok: 'No prazo', none: 'Sem prazo', soon: 'Vencendo', overdue: 'Fora do prazo', 'done-late': 'Fora do prazo', 'late-start': 'Início atrasado' })[k]; }
+    if (key === 'day') return t.date;
+    if (key === 'month') return t.date.slice(0, 7);
+    if (key.indexOf('f:') === 0) { var f = fields.filter(function (x) { return x.id === key.slice(2); })[0]; return (f && A.cfVal(t, f)) || '(vazio)'; }
+    return '';
+  };
+  A.inPeriod = function (t, p) {
+    var td = A.today();
+    if (p === 'all') return true;
+    if (p === 'today') return t.date === td;
+    if (p === 'week') return t.date >= A.addDays(td, -6) && t.date <= td;
+    if (p === 'month') return t.date.slice(0, 7) === td.slice(0, 7);
+    return true;
+  };
+
+  /* ---------- Preferências (por pessoa) ---------- */
+  var PK = 'ft_prefs';
+  A.DEFAULT_PREFS = { theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month' };
+  A.prefs = (function () { try { return Object.assign({}, A.DEFAULT_PREFS, JSON.parse(localStorage.getItem(PK) || '{}')); } catch (e) { return Object.assign({}, A.DEFAULT_PREFS); } })();
+  A.savePrefs = function (patch, noSync) {
+    Object.assign(A.prefs, patch);
+    try { localStorage.setItem(PK, JSON.stringify(A.prefs)); } catch (e) { }
+    A.applyTheme();
+    if (!noSync && A.onPrefsSaved) A.onPrefsSaved();
+  };
+  function rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+  function hex(a) { return '#' + a.map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(''); }
+  function mix(a, b, t) { var x = rgb(a), y = rgb(b); return hex([0, 1, 2].map(function (i) { return x[i] + (y[i] - x[i]) * t; })); }
+  function lum(h) { var c = rgb(h).map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+  A.isDark = function () { var t = A.prefs.theme; return t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
+  A.applyTheme = function () {
+    var r = document.documentElement, p = A.prefs, acc = /^#[0-9a-f]{6}$/i.test(p.accent) ? p.accent : '#0A7C86';
+    if (p.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', p.theme);
+    r.setAttribute('data-density', p.compact ? 'compact' : 'normal');
+    var dark = A.isDark(), s = r.style;
+    s.setProperty('--accent', acc);
+    s.setProperty('--accent-ink', dark ? mix(acc, '#ffffff', .42) : (lum(acc) > .5 ? mix(acc, '#000000', .45) : acc));
+    s.setProperty('--accent-fg', lum(acc) > .5 ? '#10252A' : '#FFFFFF');
+    var a = rgb(acc); s.setProperty('--accent-soft', 'rgba(' + a.join(',') + ',' + (dark ? .2 : .1) + ')');
+    s.setProperty('--bell', /^#[0-9a-f]{6}$/i.test(p.bell) ? p.bell : '#FFFFFF');
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', acc);
+  };
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (A.prefs.theme === 'auto') A.applyTheme(); });
+
+  /* ---------- Exportação (Excel e CSV) ---------- */
+  A.detailTable = function (tasks, fields, now) {
+    var head = ['Data', 'Dia', 'Tarefa (o quê)', 'Por quê', 'Como', 'Responsável', 'Equipe'];
+    fields.forEach(function (f) { head.push(f.name); });
+    head = head.concat(['Previsto início', 'Previsto término', 'Início real', 'Término real', 'Tempo trabalhado (min)', 'Tempo parado (min)', 'Pausas', 'Situação', 'Prazo', 'Atraso (min)', 'Resultado / observação']);
+    var rows = [head];
+    tasks.slice().sort(function (a, b) { return (a.date + (a.pStart || '')) < (b.date + (b.pStart || '')) ? -1 : 1; }).forEach(function (t) {
+      var d = A.dl(t, now), r = [A.fmtDate(t.date), A.weekday(t.date), t.title, t.why || '', t.how || '', t.assignedName || '', t.teamName || ''];
+      fields.forEach(function (f) { var v = t.cf && t.cf[f.id]; r.push(f.type === 'number' && v !== '' && v != null && isFinite(+v) ? +v : A.cfVal(t, f)); });
+      r.push(t.pStart || '', t.pEnd || '', A.startedAt(t) ? A.fmtDT(A.startedAt(t)) : '', t.doneAt ? A.fmtDT(t.doneAt) : '',
+        Math.round(A.worked(t, now) / 60000), Math.round(A.paused(t, now) / 60000), A.pauseCount(t), A.STATUS[t.status],
+        ({ 'done-ok': 'No prazo', ok: 'No prazo', none: 'Sem prazo', soon: 'Vencendo', overdue: 'Fora do prazo', 'done-late': 'Fora do prazo', 'late-start': 'Início atrasado' })[d.k],
+        d.late ? Math.round(d.late / 60000) : 0, t.result || '');
+      rows.push(r);
+    });
+    return rows;
+  };
+  A.pausesTable = function (tasks, now) {
+    var rows = [['Data', 'Tarefa', 'Responsável', 'Início da pausa', 'Fim da pausa', 'Duração (min)', 'Motivo']];
+    tasks.forEach(function (t) {
+      (t.segs || []).forEach(function (g) {
+        if (g.k === 'p') rows.push([A.fmtDate(t.date), t.title, t.assignedName || '', A.fmtDT(g.s), g.e ? A.fmtDT(g.e) : 'em andamento', Math.round(((g.e || now) - g.s) / 60000), g.r || '']);
+      });
+    });
+    return rows;
+  };
+  A.summaryTable = function (tasks, fields, key, now) {
+    var G = {};
+    tasks.forEach(function (t) {
+      var k = A.groupVal(t, key, fields, now), g = G[k] || (G[k] = { n: 0, done: 0, w: 0, p: 0, late: 0, ok: 0, dw: 0 });
+      g.n++; g.w += A.worked(t, now); g.p += A.paused(t, now);
+      var d = A.dl(t, now);
+      if (t.status === 'done') { g.done++; g.dw += A.worked(t, now); }
+      if (d.k === 'overdue' || d.k === 'done-late') g.late++;
+      if (d.k === 'done-ok') g.ok++;
+    });
+    return G;
+  };
+  A.exportXlsx = function (tasks, fields, key, title) {
+    var now = Date.now(), G = A.summaryTable(tasks, fields, key, now), keys = Object.keys(G).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+    var label = (A.groupKeys(fields).filter(function (g) { return g[0] === key; })[0] || [0, 'Grupo'])[1];
+    var sum = [[label, 'Tarefas', 'Concluídas', 'Tempo trabalhado (h)', 'Tempo parado (h)', 'Média por tarefa concluída (min)', 'Fora do prazo', 'Concluídas no prazo']];
+    keys.forEach(function (k) { var g = G[k]; sum.push([k, g.n, g.done, A.hours(g.w), A.hours(g.p), g.done ? Math.round(g.dw / g.done / 60000) : 0, g.late, g.ok]); });
+    var det = A.detailTable(tasks, fields, now);
+    var w = det[0].map(function (h, i) { return i === 2 || i === 3 || i === 4 || i === det[0].length - 1 ? 38 : Math.max(11, Math.min(26, String(h).length + 4)); });
+    var f = (title || A.appName).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '_') + '_' + A.today() + '.xlsx';
+    XLSXLite.download(f, [
+      { name: 'Resumo', rows: sum, widths: [30, 10, 12, 20, 16, 30, 14, 18] },
+      { name: 'Tarefas', rows: det, widths: w },
+      { name: 'Pausas', rows: A.pausesTable(tasks, now), widths: [12, 38, 20, 18, 18, 14, 30] }
+    ]);
+    return f;
+  };
+  A.exportCsv = function (tasks, fields) {
+    var rows = A.detailTable(tasks, fields, Date.now());
+    var csv = '﻿' + rows.map(function (r) { return r.map(function (v) { v = String(v == null ? '' : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';'); }).join('\r\n');
+    var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a');
+    a.href = url; a.download = A.appName.replace(/\W+/g, '_') + '_' + A.today() + '.csv'; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+  };
+})();

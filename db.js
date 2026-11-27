@@ -1,0 +1,253 @@
+/*
+  Camada de dados. Duas implementações com a MESMA interface:
+   - Supabase (Auth + Postgres) quando SUPABASE_CONFIG está preenchido;
+   - Demonstração (localStorage) quando não está — serve para testar e mostrar o sistema.
+  Interface: init, onAuth, onRecovery, signIn, signUp, signOut, reset, updatePassword, loadProfile,
+             listen, save, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember
+*/
+(function () {
+  'use strict';
+  var cfg = window.SUPABASE_CONFIG;
+  var useSb = !!(cfg && cfg.url && cfg.anonKey);
+  var DB = window.DB = { mode: useSb ? 'supabase' : 'demo' };
+
+  function clean(o) { return JSON.parse(JSON.stringify(o)); }
+  function nid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function fail(msg) { var e = new Error(msg); e.pt = true; throw e; }
+  function chkEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || ''); }
+
+  /* ====================== MODO DEMONSTRAÇÃO ====================== */
+  function demo() {
+    var K = 'ft_demo_';
+    function rd(k, d) { try { var v = localStorage.getItem(K + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+    function wr(k, v) { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch (e) { } }
+    var authCbs = [], subs = [];
+
+    function sha(s) {
+      if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+        return crypto.subtle.digest('SHA-256', new TextEncoder().encode('ft:' + s)).then(function (b) {
+          return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        });
+      }
+      return Promise.resolve('p:' + btoa(unescape(encodeURIComponent(s))));
+    }
+    function users() { return rd('users', {}); }
+    function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); d.teams = d.teams || {}; d.people = d.people || {}; return d; }
+    function put(wid, d) { wr('ws_' + wid, d); notify(wid); }
+    function push(s) {
+      var d = wsd(s.wid);
+      s.cb.ws(d.ws);
+      ['tasks', 'fields', 'members', 'teams', 'people'].forEach(function (c) {
+        if (s.cb[c]) s.cb[c](Object.keys(d[c]).map(function (k) { return d[c][k]; }));
+      });
+    }
+    function notify(wid) { subs.forEach(function (s) { if (s.wid === wid) push(s); }); }
+    function fire() {
+      var email = rd('session', null), u = email && users()[email];
+      authCbs.forEach(function (cb) { cb(u ? { uid: u.uid, email: u.email } : null); });
+    }
+    window.addEventListener('storage', function (e) {
+      if (e.key && e.key.indexOf(K + 'ws_') === 0) subs.forEach(push);
+      if (e.key === K + 'session') fire();
+    });
+
+    return {
+      init: function () { return Promise.resolve(); },
+      onAuth: function (cb) { authCbs.push(cb); setTimeout(function () { var email = rd('session', null), u = email && users()[email]; cb(u ? { uid: u.uid, email: u.email } : null); }, 0); },
+      signIn: function (email, pw) {
+        email = (email || '').trim().toLowerCase();
+        return sha(pw).then(function (h) {
+          var u = users()[email];
+          if (!u || u.hash !== h) fail('E-mail ou senha incorretos.');
+          wr('session', email); fire();
+        });
+      },
+      signUp: function (o) {
+        var email = (o.email || '').trim().toLowerCase();
+        if (!o.company || !o.name) fail('Preencha o nome da empresa e o seu nome.');
+        if (!chkEmail(email)) fail('Digite um e-mail válido.');
+        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        var us = users();
+        if (us[email]) fail('Este e-mail já está cadastrado.');
+        return sha(o.pw).then(function (h) {
+          var uid = nid(), wid = nid();
+          us[email] = { uid: uid, email: email, hash: h, name: o.name.trim(), wid: wid, role: 'gestor' };
+          wr('users', us);
+          var d = wsd(wid);
+          d.ws = { id: wid, name: o.company.trim(), createdAt: Date.now() };
+          d.members[uid] = { uid: uid, name: o.name.trim(), email: email, role: 'gestor', prefs: {} };
+          wr('ws_' + wid, d);
+          wr('session', email); fire();
+        });
+      },
+      signOut: function () { wr('session', null); fire(); return Promise.resolve(); },
+      reset: function () { fail('Em modo demonstração não há recuperação de senha. Com o Supabase ativo, o e-mail de redefinição é enviado.'); },
+      onRecovery: function () { },
+      updatePassword: function () { fail('Disponível só com o Supabase.'); },
+      removeInvite: function () { return Promise.resolve(); },
+      loadProfile: function (uid) {
+        var us = users(), k = Object.keys(us).filter(function (e) { return us[e].uid === uid; })[0];
+        var u = k && us[k];
+        return Promise.resolve(u ? { wid: u.wid, role: u.role, name: u.name, email: u.email } : null);
+      },
+      listen: function (wid, cb) {
+        var s = { wid: wid, cb: cb }; subs.push(s);
+        setTimeout(function () { push(s); }, 0);
+        return function () { subs = subs.filter(function (x) { return x !== s; }); };
+      },
+      save: function (wid, coll, obj) { var d = wsd(wid); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(); },
+      remove: function (wid, coll, id) { var d = wsd(wid); delete d[coll][id]; put(wid, d); return Promise.resolve(); },
+      saveWs: function (wid, patch) { var d = wsd(wid); d.ws = Object.assign({}, d.ws, clean(patch)); put(wid, d); return Promise.resolve(); },
+      saveMember: function (wid, uid, patch) { var d = wsd(wid); d.members[uid] = Object.assign({}, d.members[uid], clean(patch)); put(wid, d); return Promise.resolve(); },
+      addMember: function (wid, o) {
+        var email = (o.email || '').trim().toLowerCase();
+        if (!o.name) fail('Informe o nome.');
+        if (!chkEmail(email)) fail('Digite um e-mail válido.');
+        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        var us = users();
+        if (us[email]) fail('Este e-mail já está cadastrado.');
+        return sha(o.pw).then(function (h) {
+          var uid = nid();
+          us[email] = { uid: uid, email: email, hash: h, name: o.name.trim(), wid: wid, role: o.role || 'tecnico' };
+          wr('users', us);
+          var d = wsd(wid);
+          d.members[uid] = { uid: uid, name: o.name.trim(), email: email, role: o.role || 'tecnico', prefs: {} };
+          put(wid, d);
+        });
+      },
+      setRole: function (wid, uid, role) {
+        var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) us[e].role = role; }); wr('users', us);
+        return this.saveMember(wid, uid, { role: role });
+      },
+      removeMember: function (wid, uid) {
+        var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) delete us[e]; }); wr('users', us);
+        var d = wsd(wid); delete d.members[uid]; put(wid, d); return Promise.resolve();
+      }
+    };
+  }
+
+  /* ====================== SUPABASE ====================== */
+  function supabaseImpl() {
+    var V = '2.45.4', sb, active = null, recoveryCb = null;
+    var COLL = { tasks: 1, fields: 1, teams: 1, people: 1 };
+    function ptMsg(e) {
+      var m = ((e && (e.message || e.error_description)) || String(e || '')).toLowerCase();
+      if (/invalid login credentials/.test(m)) return 'E-mail ou senha incorretos.';
+      if (/email not confirmed/.test(m)) return 'Confirme seu e-mail pelo link que enviamos e tente de novo.';
+      if (/already registered|already been registered/.test(m)) return 'Este e-mail já está cadastrado.';
+      if (/at least \d+ characters|weak/.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+      if (/unable to validate email|invalid email|invalid format/.test(m)) return 'Digite um e-mail válido.';
+      if (/rate limit|too many|security purposes/.test(m)) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+      if (/failed to fetch|network|load failed/.test(m)) return 'Sem conexão com a internet.';
+      if (/row-level security|permission denied|sem permiss/.test(m)) return 'Sem permissão para essa ação.';
+      return 'Erro: ' + ((e && e.message) || e);
+    }
+    function wrap(p) {
+      return Promise.resolve(p).then(function (r) { if (r && r.error) throw r.error; return r; })
+        .catch(function (e) { if (e && e.pt) throw e; var err = new Error(ptMsg(e)); err.pt = true; throw err; });
+    }
+    function loadScript(src) {
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('Não foi possível carregar o Supabase (sem internet?)')); }; document.head.appendChild(s); });
+    }
+    function mapMember(r) { return { uid: r.id, name: r.name, email: r.email, role: r.role, prefs: r.prefs || {} }; }
+
+    return {
+      init: function () {
+        var p = window.supabase && window.supabase.createClient ? Promise.resolve() : loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js');
+        return p.then(function () {
+          sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+        });
+      },
+      onAuth: function (cb) {
+        sb.auth.onAuthStateChange(function (ev, session) {
+          if (ev === 'PASSWORD_RECOVERY') { if (recoveryCb) setTimeout(recoveryCb, 0); }
+          cb(session && session.user ? { uid: session.user.id, email: session.user.email } : null);
+        });
+      },
+      onRecovery: function (cb) { recoveryCb = cb; },
+      signIn: function (email, pw) { return wrap(sb.auth.signInWithPassword({ email: (email || '').trim(), password: pw })).then(function () { }); },
+      signUp: function (o) {
+        var email = (o.email || '').trim();
+        if (!o.name) fail('Preencha o seu nome.');
+        if (!chkEmail(email)) fail('Digite um e-mail válido.');
+        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        return wrap(sb.auth.signUp({ email: email, password: o.pw, options: { data: { company: (o.company || '').trim(), name: o.name.trim() }, emailRedirectTo: location.origin + location.pathname } })).then(function (r) {
+          var u = r.data && r.data.user;
+          if (u && u.identities && !u.identities.length) fail('Este e-mail já está cadastrado.');
+          if (!r.data.session) return 'confirm'; // confirmação de e-mail ligada: a pessoa precisa clicar no link
+        });
+      },
+      signOut: function () { return sb.auth.signOut(); },
+      reset: function (email) { return wrap(sb.auth.resetPasswordForEmail((email || '').trim(), { redirectTo: location.origin + location.pathname })); },
+      updatePassword: function (pw) {
+        if ((pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        return wrap(sb.auth.updateUser({ password: pw }));
+      },
+      loadProfile: function (uid) {
+        return wrap(sb.rpc('ensure_profile')).then(function (r) {
+          var p = r.data; if (Array.isArray(p)) p = p[0];
+          return p && p.id ? { wid: p.wid, role: p.role, name: p.name, email: p.email } : null;
+        });
+      },
+      listen: function (wid, cb) {
+        var timers = {}, closed = false;
+        var seqs = {};
+        function fetchOne(c) {
+          var q, my = seqs[c] = (seqs[c] || 0) + 1, stale = function () { return closed || my !== seqs[c]; }; // ignora respostas antigas que chegam fora de ordem
+          if (c === 'ws') q = sb.from('workspaces').select('id,name,logo,seeded').eq('id', wid).maybeSingle().then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.ws(r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded } : {}); });
+          else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
+          else if (c === 'invites') q = sb.from('invites').select('id,email,name,role').eq('wid', wid).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
+          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
+          return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
+        }
+        function later(c) { clearTimeout(timers[c]); timers[c] = setTimeout(function () { if (!closed) fetchOne(c); }, 120); }
+        var all = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people'];
+        all.forEach(fetchOne);
+        var ch = sb.channel('ws-' + wid), T = { ws: ['workspaces', 'id=eq.' + wid], members: ['profiles', 'wid=eq.' + wid], invites: ['invites', 'wid=eq.' + wid] };
+        all.forEach(function (c) {
+          var t = T[c] || [c, 'wid=eq.' + wid];
+          ch.on('postgres_changes', { event: '*', schema: 'public', table: t[0], filter: t[1] }, function () { later(c); });
+        });
+        ch.subscribe();
+        var poll = setInterval(function () { if (!closed && !document.hidden) all.forEach(fetchOne); }, 30000); // garantia caso o tempo real esteja desligado
+        active = { refresh: later };
+        return function () { closed = true; clearInterval(poll); active = null; try { sb.removeChannel(ch); } catch (e) { } };
+      },
+      save: function (wid, coll, obj) {
+        var row = clean(obj);
+        // atualiza primeiro (respeita as regras de técnico); se não existir, insere
+        return wrap(sb.from(coll).update({ data: row, updated_at: new Date().toISOString() }).eq('wid', wid).eq('id', row.id).select('id')).then(function (r) {
+          if (r.data && r.data.length) return;
+          return wrap(sb.from(coll).insert({ wid: wid, id: row.id, data: row }));
+        }).then(function () { if (active) active.refresh(coll); });
+      },
+      remove: function (wid, coll, id) { return wrap(sb.from(coll).delete().eq('wid', wid).eq('id', id)).then(function () { if (active) active.refresh(coll); }); },
+      saveWs: function (wid, patch) {
+        var p = {}; ['name', 'logo', 'seeded'].forEach(function (k) { if (patch[k] !== undefined) p[k] = patch[k]; });
+        return wrap(sb.from('workspaces').update(p).eq('id', wid)).then(function () { if (active) active.refresh('ws'); });
+      },
+      saveMember: function (wid, uid, patch) {
+        if (patch.prefs === undefined) return Promise.resolve();
+        return wrap(sb.from('profiles').update({ prefs: clean(patch.prefs) }).eq('id', uid));
+      },
+      addMember: function (wid, o) {
+        var email = (o.email || '').trim().toLowerCase();
+        if (!o.name) fail('Informe o nome.');
+        if (!chkEmail(email)) fail('Digite um e-mail válido.');
+        return wrap(sb.from('invites').insert({ wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico' })).then(function () { if (active) active.refresh('invites'); })
+          .catch(function (e) { if (/duplicate|unique/i.test(e.message)) fail('Este e-mail já foi convidado.'); throw e; });
+      },
+      removeInvite: function (wid, id) { return wrap(sb.from('invites').delete().eq('id', id)).then(function () { if (active) active.refresh('invites'); }); },
+      setRole: function (wid, uid, role) { return wrap(sb.rpc('set_member_role', { target: uid, new_role: role })).then(function () { if (active) active.refresh('members'); }); },
+      removeMember: function (wid, uid) { return wrap(sb.from('profiles').delete().eq('id', uid)).then(function () { if (active) active.refresh('members'); }); }
+    };
+  }
+
+  var impl = useSb ? supabaseImpl() : demo();
+  // Erros de validação sempre chegam como promessa rejeitada (nunca estouram direto na tela)
+  var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1 };
+  Object.keys(impl).forEach(function (k) {
+    DB[k] = SAFE[k] ? function () { try { return Promise.resolve(impl[k].apply(impl, arguments)); } catch (e) { return Promise.reject(e); } } : impl[k].bind(impl);
+  });
+  DB.newId = nid;
+})();

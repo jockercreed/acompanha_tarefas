@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Acompanha</title>
+<meta name="description" content="Acompanhe o que está sendo feito, como e por quê — com prazos, pausas e relatórios.">
+<meta name="theme-color" content="#0A7C86">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Acompanha">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="boot"><div class="spin" role="status" aria-label="Carregando"></div></div>
+
+<!-- Tela de login -->
+<div id="auth" class="auth" hidden></div>
+
+<!-- Aplicativo -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="#tarefas" id="brand"></a>
+      <nav class="tabs" id="tabs" aria-label="Seções"></nav>
+      <div class="sp"></div>
+      <button class="btn sm" id="install-btn" hidden style="background:rgba(255,255,255,.18);border-color:transparent;color:inherit" data-act="install">Instalar app</button>
+      <button class="icon-btn" id="bell-btn" data-act="bell" aria-label="Notificações" title="Notificações"></button>
+      <button class="icon-btn" id="theme-btn" data-act="theme" aria-label="Alternar claro/escuro" title="Alternar claro/escuro"></button>
+      <button class="avatar" id="me-btn" data-act="goto-settings" aria-label="Minha conta" title="Minha conta"></button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <nav class="bottom" id="bottom" aria-label="Seções"></nav>
+</div>
+
+<div id="notif-root"></div>
+<div id="modal-root"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="supabase-config.js"></script>
+<script src="xlsx-lite.js"></script>
+<script src="db.js"></script>
+<script src="core.js"></script>
+<script src="views.js"></script>
+<script src="main.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+</script>
+</body>
+</html>
