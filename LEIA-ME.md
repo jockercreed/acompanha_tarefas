@@ -17,8 +17,8 @@ Não depende do Claude nem de servidor próprio: só dos 3 serviços abaixo (tod
 5. Em **Project Settings → API**, copie **Project URL** e a chave **anon public**.
 
 > **Já instalou uma versão anterior?** Não rode o `supabase.sql` de novo. Abra o SQL Editor, cole o conteúdo de
-> `atualizar-banco.sql` e clique **Run**. Ele liga a regra "funcionário só vê as tarefas dele" e os motivos de pausa
-> personalizados. Pode rodar mais de uma vez sem problema.
+> `atualizar-banco.sql` e clique **Run**. Ele acrescenta departamentos, perfil Supervisor, regras da empresa,
+> comentários, fotos e a proteção de conferência no banco. Mantém todos os dados. Pode rodar mais de uma vez.
 
 ## 2. Configurar o app
 
@@ -52,10 +52,21 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
 - Para trazer a equipe: gestor vai em **Configurações → Convidar usuário**, informa nome e e-mail.
   A pessoa abre o site, toca em **Criar conta**, deixa o campo da empresa em branco, usa **aquele e-mail**,
   escolhe a própria senha, confirma o e-mail e já entra na empresa. Ninguém precisa compartilhar senha.
-- **Funcionário**: vê e edita **somente as tarefas dele** — as que criou, as atribuídas a ele e as de uma equipe
-  dele que ainda não tem responsável. Ao criar tarefa, só pode atribuir a si mesmo. A regra vale no banco (RLS),
-  não só na tela.
-  **Gestor**: vê tudo e administra campos, equipes, pessoas, usuários e motivos de pausa.
+- **Perfis**
+  - **Funcionário**: vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as de equipe dele sem responsável).
+  - **Supervisor** (chefe de departamento): vê as tarefas do departamento dele, atribui só a pessoas do departamento,
+    confere (aprova/devolve) e reabre tarefas.
+  - **Gestor**: vê tudo e administra departamentos, equipes, pessoas, usuários, campos, regras e motivos de pausa.
+  As regras valem no banco (RLS e gatilho), não só na tela.
+- **Departamentos**: aba *Equipes* → Departamentos. Pessoas, equipes, usuários e tarefas podem pertencer a um departamento;
+  os relatórios mostram a coluna Departamento e dá para agrupar por ele.
+- **Aceite**: ao receber uma tarefa de outra pessoa, o responsável toca em Aceitar ou Recusar (com motivo). Só então inicia.
+- **Conferência**: quando um funcionário conclui, a tarefa vai para *Em conferência*; supervisor/gestor Aprova ou
+  Devolve com um comentário (volta pausada). Só supervisor/gestor reabre tarefa concluída.
+- **Regras da empresa** (Configurações → Regras da empresa): ligar/desligar aceite, conferência, justificativa de
+  mudança de prazo, se funcionário cria e se exclui tarefas.
+- **Detalhes da tarefa** (botão em cada cartão): checklist, até 8 fotos (reduzidas no aparelho), comentários e
+  histórico de alterações (quem fez o quê e quando). O sino tem a aba *Pendências*.
 - **Motivos de pausa**: o gestor define a lista em *Configurações → Motivos de pausa*. Quem pausa escolhe o motivo
   (ou "Outro motivo") e pode deixar uma observação. Os relatórios somam o tempo parado por motivo.
 - **Prazo**: cada tarefa tem *Data de início*, *Início previsto*, *Data do prazo* e *Término previsto (hora)*; o prazo
@@ -72,6 +83,8 @@ textos em **Authentication → Email Templates**.
 
 ## Limites que vale saber
 
+- O histórico de alterações é gravado pelo app junto da tarefa; um usuário técnico que fale direto com a API poderia forjá-lo (as regras de conferência, porém, são impostas pelo banco).
+- Fotos ficam no próprio banco (só imagens, sem PDF). Para muitos clientes/fotos, considere migrar para o Supabase Storage.
 - Avisos do navegador e o sino só funcionam com o app aberto (não é notificação push em segundo plano).
 - Remover um usuário tira o acesso aos dados da empresa; a conta de login dele continua existindo no Supabase
   (dá para apagar em Authentication → Users).

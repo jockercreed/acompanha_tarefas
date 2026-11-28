@@ -32,12 +32,12 @@
       return Promise.resolve('p:' + btoa(unescape(encodeURIComponent(s))));
     }
     function users() { return rd('users', {}); }
-    function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); d.teams = d.teams || {}; d.people = d.people || {}; return d; }
+    function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); ['teams', 'people', 'departments', 'comments', 'attachments'].forEach(function (k) { d[k] = d[k] || {}; }); return d; }
     function put(wid, d) { wr('ws_' + wid, d); notify(wid); }
     function push(s) {
       var d = wsd(s.wid);
       s.cb.ws(d.ws);
-      ['tasks', 'fields', 'members', 'teams', 'people'].forEach(function (c) {
+      ['tasks', 'fields', 'members', 'teams', 'people', 'departments', 'comments'].forEach(function (c) {
         if (s.cb[c]) s.cb[c](Object.keys(d[c]).map(function (k) { return d[c][k]; }));
       });
     }
@@ -88,7 +88,8 @@
       loadProfile: function (uid) {
         var us = users(), k = Object.keys(us).filter(function (e) { return us[e].uid === uid; })[0];
         var u = k && us[k];
-        return Promise.resolve(u ? { wid: u.wid, role: u.role, name: u.name, email: u.email } : null);
+        var m = u && wsd(u.wid).members[u.uid];
+        return Promise.resolve(u ? { wid: u.wid, role: u.role, name: u.name, email: u.email, dept: (m && m.dept) || '' } : null);
       },
       listen: function (wid, cb) {
         var s = { wid: wid, cb: cb }; subs.push(s);
@@ -111,14 +112,27 @@
           us[email] = { uid: uid, email: email, hash: h, name: o.name.trim(), wid: wid, role: o.role || 'tecnico' };
           wr('users', us);
           var d = wsd(wid);
-          d.members[uid] = { uid: uid, name: o.name.trim(), email: email, role: o.role || 'tecnico', prefs: {} };
+          d.members[uid] = { uid: uid, name: o.name.trim(), email: email, role: o.role || 'tecnico', dept: o.dept || '', prefs: {} };
           put(wid, d);
         });
       },
-      setRole: function (wid, uid, role) {
+      setRole: function (wid, uid, role, dept) {
         var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) us[e].role = role; }); wr('users', us);
-        return this.saveMember(wid, uid, { role: role });
+        return this.saveMember(wid, uid, { role: role, dept: dept || '' });
       },
+      /* fotos das tarefas (no demo ficam no navegador) */
+      listAtt: function (wid, taskId) {
+        var d = wsd(wid), a = d.attachments;
+        return Promise.resolve(Object.keys(a).map(function (k) { return a[k]; }).filter(function (x) { return x.taskId === taskId; })
+          .map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.byUid, byName: x.byName, at: x.at }; }));
+      },
+      getAtt: function (wid, id) { var x = wsd(wid).attachments[id]; return Promise.resolve(x ? x.full : ''); },
+      addAtt: function (wid, a) {
+        var d = wsd(wid); d.attachments[a.id] = clean(a);
+        try { localStorage.setItem(K + 'ws_' + wid, JSON.stringify(d)); } catch (e) { fail('Sem espaço no navegador para guardar a foto (modo demonstração).'); }
+        return Promise.resolve();
+      },
+      delAtt: function (wid, id) { var d = wsd(wid); delete d.attachments[id]; wr('ws_' + wid, d); return Promise.resolve(); },
       removeMember: function (wid, uid) {
         var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) delete us[e]; }); wr('users', us);
         var d = wsd(wid); delete d.members[uid]; put(wid, d); return Promise.resolve();
@@ -129,7 +143,8 @@
   /* ====================== SUPABASE ====================== */
   function supabaseImpl() {
     var V = '2.45.4', sb, active = null, recoveryCb = null;
-    var COLL = { tasks: 1, fields: 1, teams: 1, people: 1 };
+    var COLL = { tasks: 1, fields: 1, teams: 1, people: 1, departments: 1, comments: 1 };
+    var OPTIONAL = { departments: 1, comments: 1 }; // tabelas novas: se o banco ainda não foi atualizado, o app segue sem elas
     function ptMsg(e) {
       var m = ((e && (e.message || e.error_description)) || String(e || '')).toLowerCase();
       if (/invalid login credentials/.test(m)) return 'E-mail ou senha incorretos.';
@@ -149,7 +164,8 @@
     function loadScript(src) {
       return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('Não foi possível carregar o Supabase (sem internet?)')); }; document.head.appendChild(s); });
     }
-    function mapMember(r) { return { uid: r.id, name: r.name, email: r.email, role: r.role, prefs: r.prefs || {} }; }
+    function mapMember(r) { return { uid: r.id, name: r.name, email: r.email, role: r.role, dept: r.dept || '', prefs: r.prefs || {} }; }
+    function colMissing(e, col) { return !!(e && new RegExp(col).test(e.message || '')); }
 
     return {
       init: function () {
@@ -186,7 +202,7 @@
       loadProfile: function (uid) {
         return wrap(sb.rpc('ensure_profile')).then(function (r) {
           var p = r.data; if (Array.isArray(p)) p = p[0];
-          return p && p.id ? { wid: p.wid, role: p.role, name: p.name, email: p.email } : null;
+          return p && p.id ? { wid: p.wid, role: p.role, name: p.name, email: p.email, dept: p.dept || '' } : null;
         });
       },
       listen: function (wid, cb) {
@@ -195,20 +211,20 @@
         function fetchOne(c) {
           var q, my = seqs[c] = (seqs[c] || 0) + 1, stale = function () { return closed || my !== seqs[c]; }; // ignora respostas antigas que chegam fora de ordem
           if (c === 'ws') {
-            var mapWs = function (r) { return r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded, pauseReasons: Array.isArray(r.data.pause_reasons) ? r.data.pause_reasons : undefined } : {}; };
-            q = sb.from('workspaces').select('id,name,logo,seeded,pause_reasons').eq('id', wid).maybeSingle().then(function (r) {
-              // banco ainda sem a coluna nova (falta rodar o atualizar-banco.sql): segue sem os motivos personalizados
-              if (r.error && /pause_reasons/.test(r.error.message || '')) return sb.from('workspaces').select('id,name,logo,seeded').eq('id', wid).maybeSingle();
+            var mapWs = function (r) { return r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded, pauseReasons: Array.isArray(r.data.pause_reasons) ? r.data.pause_reasons : undefined, rules: r.data.rules || undefined } : {}; };
+            q = sb.from('workspaces').select('id,name,logo,seeded,pause_reasons,rules').eq('id', wid).maybeSingle().then(function (r) {
+              // banco ainda sem as colunas novas (falta rodar o atualizar-banco.sql): segue com o básico
+              if (r.error && (colMissing(r.error, 'pause_reasons') || colMissing(r.error, 'rules'))) return sb.from('workspaces').select('id,name,logo,seeded').eq('id', wid).maybeSingle();
               return r;
             }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.ws(mapWs(r)); });
           }
-          else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
-          else if (c === 'invites') q = sb.from('invites').select('id,email,name,role').eq('wid', wid).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
-          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
+          else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid); return r; }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
+          else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
+          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) cb[c]([]); return; } if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
           return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
         }
         function later(c) { clearTimeout(timers[c]); timers[c] = setTimeout(function () { if (!closed) fetchOne(c); }, 120); }
-        var all = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people'];
+        var all = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people', 'departments', 'comments'];
         all.forEach(fetchOne);
         var ch = sb.channel('ws-' + wid), T = { ws: ['workspaces', 'id=eq.' + wid], members: ['profiles', 'wid=eq.' + wid], invites: ['invites', 'wid=eq.' + wid] };
         all.forEach(function (c) {
@@ -232,6 +248,7 @@
       saveWs: function (wid, patch) {
         var p = {}; ['name', 'logo', 'seeded'].forEach(function (k) { if (patch[k] !== undefined) p[k] = patch[k]; });
         if (patch.pauseReasons !== undefined) p.pause_reasons = patch.pauseReasons;
+        if (patch.rules !== undefined) p.rules = patch.rules;
         return wrap(sb.from('workspaces').update(p).eq('id', wid)).then(function () { if (active) active.refresh('ws'); });
       },
       saveMember: function (wid, uid, patch) {
@@ -242,11 +259,23 @@
         var email = (o.email || '').trim().toLowerCase();
         if (!o.name) fail('Informe o nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
-        return wrap(sb.from('invites').insert({ wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico' })).then(function () { if (active) active.refresh('invites'); })
+        var row = { wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico' }; if (o.dept) row.dept = o.dept;
+        return wrap(sb.from('invites').insert(row)).then(function () { if (active) active.refresh('invites'); })
           .catch(function (e) { if (/duplicate|unique/i.test(e.message)) fail('Este e-mail já foi convidado.'); throw e; });
       },
       removeInvite: function (wid, id) { return wrap(sb.from('invites').delete().eq('id', id)).then(function () { if (active) active.refresh('invites'); }); },
-      setRole: function (wid, uid, role) { return wrap(sb.rpc('set_member_role', { target: uid, new_role: role })).then(function () { if (active) active.refresh('members'); }); },
+      setRole: function (wid, uid, role, dept) {
+        return wrap(sb.rpc('set_member', { target: uid, new_role: role, new_dept: dept || '' })).then(function () { if (active) active.refresh('members'); });
+      },
+      /* fotos das tarefas: carregadas só quando a tarefa é aberta (miniatura) e a imagem inteira só ao tocar */
+      listAtt: function (wid, taskId) {
+        return wrap(sb.from('attachments').select('id,name,thumb,by_uid,by_name,created_at').eq('wid', wid).eq('task_id', taskId)).then(function (r) {
+          return (r.data || []).map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.by_uid, byName: x.by_name, at: Date.parse(x.created_at) || 0 }; });
+        });
+      },
+      getAtt: function (wid, id) { return wrap(sb.from('attachments').select('id,full_img').eq('wid', wid).eq('id', id)).then(function (r) { return r.data && r.data[0] ? r.data[0].full_img : ''; }); },
+      addAtt: function (wid, a) { return wrap(sb.from('attachments').insert({ wid: wid, id: a.id, task_id: a.taskId, name: a.name, thumb: a.thumb, full_img: a.full, by_uid: a.byUid, by_name: a.byName })); },
+      delAtt: function (wid, id) { return wrap(sb.from('attachments').delete().eq('wid', wid).eq('id', id)); },
       removeMember: function (wid, uid) { return wrap(sb.from('profiles').delete().eq('id', uid)).then(function () { if (active) active.refresh('members'); }); }
     };
   }

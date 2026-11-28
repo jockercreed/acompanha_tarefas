@@ -4,29 +4,51 @@
   var A = window.A, esc = A.esc, ic = A.ic;
 
   var S = A.S = {
-    me: null, wid: null, ws: {}, tasks: [], fields: [], members: [], teams: [], people: [], ready: {},
+    me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], ready: {}, detail: null,
     view: 'tarefas', f: { q: '', status: 'all', period: 'month' }, dash: { period: 'week', group: 'owner' },
     rep: { from: '', to: '', group: 'owner' }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
   };
   A.roster = function () {
-    var r = S.members.map(function (m) { return { id: m.uid, name: m.name || m.email, login: true, role: m.role }; })
-      .concat(S.people.map(function (p) { return { id: p.id, name: p.name, login: false, job: p.job || '', phone: p.phone || '' }; }));
+    var r = S.members.map(function (m) { return { id: m.uid, name: m.name || m.email, login: true, role: m.role, dept: m.dept || '' }; })
+      .concat(S.people.map(function (p) { return { id: p.id, name: p.name, login: false, job: p.job || '', phone: p.phone || '', dept: p.deptId || '' }; }));
     return r.sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
   };
   A.teamMembers = function (t) { var ids = t.memberIds || []; return A.roster().filter(function (r) { return ids.indexOf(r.id) >= 0; }); };
   A.isGestor = function () { return !!(S.me && S.me.role === 'gestor'); };
   A.DEFAULT_REASONS = ['Almoço', 'Falta de material', 'Aguardando cliente', 'Deslocamento', 'Problema no equipamento', 'Chuva / clima', 'Outra urgência'];
   A.pauseReasons = function () { return Array.isArray(S.ws.pauseReasons) ? S.ws.pauseReasons : A.DEFAULT_REASONS; };
-  A.roleName = function (r) { return r === 'gestor' ? 'Gestor' : 'Funcionário'; };
-  /* O gestor vê tudo; o funcionário só o que criou, o que é dele e o das equipes dele ainda sem responsável */
+  A.roleName = function (r) { return r === 'gestor' ? 'Gestor' : r === 'supervisor' ? 'Supervisor' : 'Funcionário'; };
+  A.isSup = function () { return !!(S.me && S.me.role === 'supervisor'); };
+  A.myDept = function () { return (S.me && S.me.dept) || ''; };
+  A.deptName = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return d ? d.name : ''; };
+  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empDelete: false };
+  A.rules = function () { return Object.assign({}, A.RULES, S.ws.rules || {}); };
   A.canSee = function (t) {
     if (A.isGestor() || !S.me) return true;
     if (t.createdBy === S.me.uid || t.assignedTo === S.me.uid) return true;
+    if (A.isSup() && A.myDept() && t.deptId === A.myDept()) return true;
     if (t.assignedTo) return false;
     var tm = t.teamId && S.teams.filter(function (x) { return x.id === t.teamId; })[0];
     return !!(tm && (tm.memberIds || []).indexOf(S.me.uid) >= 0);
   };
-  A.canEdit = function (t) { return A.isGestor() || t.createdBy === S.me.uid || t.assignedTo === S.me.uid; };
+  A.canManage = function (t) { return A.isGestor() || !!(A.isSup() && A.myDept() && t.deptId === A.myDept()); };
+  A.canEdit = function (t) { return A.canManage(t) || t.createdBy === S.me.uid || t.assignedTo === S.me.uid; };
+  A.canDelete = function (t) { return A.canManage(t) || (t.createdBy === S.me.uid && !!A.rules().empDelete); };
+  A.canCreate = function () { return A.isGestor() || A.isSup() || !!A.rules().empCreate; };
+  A.needsReview = function (t) { return !!A.rules().requireApproval && !A.canManage(t); };
+  A.logT = function (t, a, d) {
+    t.log = (t.log || []).concat([{ at: Date.now(), u: S.me.uid, n: S.me.name, a: a, d: d || '' }]).slice(-150);
+  };
+  A.pending = function () {
+    var r = [];
+    S.tasks.forEach(function (t) {
+      if (t.status === 'review' && A.canManage(t)) r.push([t, 'Aguardando sua conferência']);
+      else if (t.accept === 'pending' && t.assignedTo === S.me.uid && t.status === 'todo') r.push([t, 'Aguardando seu aceite']);
+      else if (t.returned && t.status === 'paused' && t.assignedTo === S.me.uid) r.push([t, 'Devolvida: ' + (t.returned.note || 'ajustar')]);
+      else if (t.accept === 'refused' && t.status === 'todo' && A.canManage(t)) r.push([t, 'Recusada por ' + (t.assignedName || 'responsável')]);
+    });
+    return r;
+  };
 
   /* ---------- Login ---------- */
   A.authHtml = function (msg, busy) {
@@ -80,13 +102,14 @@
   };
   A.notifHtml = function (now) {
     var al = A.alerts(now), tab = S.notifTab;
-    var lists = { late: al.late.concat(al.doneLate), soon: al.soon, ok: al.ok };
-    var tabs = [['late', 'Fora do prazo', al.late.length + al.doneLate.length], ['soon', 'Vencendo', al.soon.length], ['ok', 'Dentro do prazo', al.ok.length]];
+    var pend = A.pending().map(function (x) { return [x[0], { cls: 'warn', label: x[1] }]; });
+    var lists = { pend: pend, late: al.late.concat(al.doneLate), soon: al.soon, ok: al.ok };
+    var tabs = [['pend', 'Pendências', pend.length], ['late', 'Fora do prazo', al.late.length + al.doneLate.length], ['soon', 'Vencendo', al.soon.length], ['ok', 'Dentro do prazo', al.ok.length]];
     var h = '<div class="notif" role="dialog" aria-label="Notificações"><div class="notif-h"><h3>Notificações</h3><button class="icon-btn" data-act="bell" aria-label="Fechar">' + ic('x') + '</button></div><div class="notif-tabs">';
     tabs.forEach(function (x) { h += '<button class="chip-btn" data-act="n-tab" data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + ' <span class="ct">' + x[2] + '</span></button>'; });
     h += '</div><div class="notif-list">';
     var L = lists[tab];
-    if (!L.length) h += '<div class="n-empty">' + (tab === 'late' ? 'Nenhuma tarefa fora do prazo. 👏' : tab === 'soon' ? 'Nada vencendo nos próximos ' + A.prefs.warnMin + ' min.' : 'Nenhuma tarefa com prazo em andamento.') + '</div>';
+    if (!L.length) h += '<div class="n-empty">' + (tab === 'pend' ? 'Nada esperando por você.' : tab === 'late' ? 'Nenhuma tarefa fora do prazo. 👏' : tab === 'soon' ? 'Nada vencendo nos próximos ' + A.prefs.warnMin + ' min.' : 'Nenhuma tarefa com prazo em andamento.') + '</div>';
     L.forEach(function (x) {
       var t = x[0], d = x[1];
       h += '<button class="n-item" data-act="n-open" data-id="' + esc(t.id) + '"><b>' + esc(t.title) + '</b><span class="pill ' + d.cls + '" style="justify-self:start">' + esc(d.label) + '</span><span class="m">' + esc(t.assignedName || 'Sem responsável') + ' · ' + A.fmtDate(t.date) + (t.pEnd ? ' · até ' + t.pEnd : '') + '</span></button>';
@@ -96,7 +119,7 @@
   };
 
   /* ---------- Tarefas ---------- */
-  var RANK = { running: 0, paused: 1, todo: 2, done: 3 };
+  var RANK = { running: 0, paused: 1, review: 2, todo: 3, done: 4 };
   A.taskBase = function () {
     var q = (S.f.q || '').toLowerCase().trim();
     return S.tasks.filter(function (t) {
@@ -110,17 +133,23 @@
     var w = A.worked(t, now);
     if (t.status === 'running') return '<div class="timer num"><span data-live="w" data-id="' + esc(t.id) + '">' + A.fmtClock(w) + '</span><small>trabalhando</small></div>';
     if (t.status === 'paused') return '<div class="timer num" style="color:var(--pause)">' + A.fmtClock(w) + '<small>pausada há <span data-live="p" data-id="' + esc(t.id) + '">' + A.fmtDur(A.paused(t, now) - A.pausedBefore(t, now)) + '</span></small></div>';
-    if (t.status === 'done') return '<div class="timer num" style="color:var(--ok)">' + A.fmtDur(w) + '<small>trabalhado</small></div>';
+    if (t.status === 'done' || t.status === 'review') return '<div class="timer num" style="color:var(--ok)">' + A.fmtDur(w) + '<small>trabalhado</small></div>';
     var pe = A.plannedEnd(t), ps = A.plannedStart(t);
     return '<div class="timer num" style="color:var(--muted)">' + (ps && pe ? A.fmtDur(pe - ps) : '—') + '<small>previsto</small></div>';
   }
   A.pausedBefore = function (t, now) { var s = 0, segs = t.segs || []; segs.forEach(function (g, i) { if (g.k === 'p' && !(i === segs.length - 1 && !g.e)) s += (g.e || now) - g.s; }); return s; };
   A.taskCard = function (t, now) {
-    var d = A.dl(t, now), st = t.status, can = A.canEdit(t), id = esc(t.id);
-    var pillCls = st === 'running' ? 'run' : st === 'paused' ? 'warn' : st === 'done' ? 'ok' : '';
+    var d = A.dl(t, now), st = t.status, can = A.canEdit(t), mgr = A.canManage(t), id = esc(t.id), mine = !!t.assignedTo && t.assignedTo === S.me.uid;
+    var pillCls = st === 'running' ? 'run' : st === 'paused' || st === 'review' ? 'warn' : st === 'done' ? 'ok' : '';
+    var nCom = S.comments.filter(function (c) { return c.taskId === t.id; }).length, ck = t.checklist || [], ckDone = ck.filter(function (i) { return i.done; }).length;
     var h = '<article class="card task st-' + st + ' dl-' + d.k + (S.focus === t.id ? ' focus' : '') + '" id="t-' + id + '">';
-    h += '<div class="t-top"><div style="min-width:0"><h3>' + esc(t.title) + '</h3><div class="chips"><span class="pill ' + pillCls + '">' + A.STATUS[st] + '</span>' + (t.teamName ? '<span class="pill cf">' + ic('team') + ' <b>' + esc(t.teamName) + '</b></span>' : '');
-    if (d.k !== 'none' || st !== 'done') h += '<span class="pill ' + d.cls + '">' + (d.cls === 'bad' || d.cls === 'warn' ? ic('alert') : '') + esc(d.label) + '</span>';
+    h += '<div class="t-top"><div style="min-width:0"><h3>' + esc(t.title) + '</h3><div class="chips"><span class="pill ' + pillCls + '">' + A.STATUS[st] + '</span>' + (t.teamName ? '<span class="pill cf">' + ic('team') + ' <b>' + esc(t.teamName) + '</b></span>' : '') + (t.deptName ? '<span class="pill cf">' + ic('building') + ' <b>' + esc(t.deptName) + '</b></span>' : '');
+    if (t.accept === 'pending' && st === 'todo') h += '<span class="pill warn">Aguardando aceite</span>';
+    if (t.accept === 'refused' && st === 'todo') h += '<span class="pill bad">Recusada</span>';
+    if (t.returned && st === 'paused') h += '<span class="pill warn">Devolvida</span>';
+    if (d.k !== 'none' || (st !== 'done' && st !== 'review')) h += '<span class="pill ' + d.cls + '">' + (d.cls === 'bad' || d.cls === 'warn' ? ic('alert') : '') + esc(d.label) + '</span>';
+    if (ck.length) h += '<span class="pill">' + ic('checklist') + ' ' + ckDone + '/' + ck.length + '</span>';
+    if (nCom) h += '<span class="pill">' + ic('chat') + ' ' + nCom + '</span>';
     S.fields.forEach(function (f) { var v = A.cfVal(t, f); if (v) h += '<span class="pill cf">' + esc(f.name) + ': <b>' + esc(v) + '</b></span>'; });
     h += '</div></div>' + timerHtml(t, now) + '</div>';
     h += '<div class="meta"><span>' + ic('user') + ' <b>' + esc(t.assignedName || 'Sem responsável') + '</b></span><span>' + A.weekday(t.date) + ', ' + A.fmtDate(t.date) + '</span>' +
@@ -129,24 +158,34 @@
       (t.doneAt ? '<span>Terminou <b class="num">' + A.fmtTime(t.doneAt) + '</b></span>' : '') +
       (A.pauseCount(t) ? '<span>' + A.pauseCount(t) + (A.pauseCount(t) > 1 ? ' pausas' : ' pausa') + ' · parado <b>' + A.fmtDur(A.paused(t, now)) + '</b></span>' : '') + '</div>';
     var why = A.prefs.showWhy && t.why, how = A.prefs.showHow && t.how;
-    if (why || how || t.result) {
-      h += '<div class="wwh">' + (why ? '<div><span class="k">Por quê</span>' + esc(t.why) + '</div>' : '') + (how ? '<div><span class="k">Como</span>' + esc(t.how) + '</div>' : '') + (t.result ? '<div><span class="k">Resultado</span>' + esc(t.result) + '</div>' : '') + '</div>';
+    var ref = t.accept === 'refused' && t.refuseReason, ret = t.returned && st === 'paused';
+    if (why || how || t.result || ref || ret) {
+      h += '<div class="wwh">' + (why ? '<div><span class="k">Por quê</span>' + esc(t.why) + '</div>' : '') + (how ? '<div><span class="k">Como</span>' + esc(t.how) + '</div>' : '') + (t.result ? '<div><span class="k">Resultado</span>' + esc(t.result) + '</div>' : '') +
+        (ref ? '<div><span class="k">Motivo da recusa</span>' + esc(t.refuseReason) + '</div>' : '') + (ret ? '<div><span class="k">Devolvida por ' + esc(t.returned.by || '') + '</span>' + esc(t.returned.note || '') + '</div>' : '') + '</div>';
     }
     h += '<div class="t-act">';
     if (can) {
-      if (st === 'todo') h += '<button class="btn primary sm" data-act="start" data-id="' + id + '">' + ic('play', 'fill') + 'Iniciar</button>';
-      if (st === 'running') h += '<button class="btn warn sm" data-act="pause" data-id="' + id + '">' + ic('pause', 'fill') + 'Pausar</button><button class="btn good sm" data-act="finish" data-id="' + id + '">' + ic('check') + 'Concluir</button>';
-      if (st === 'paused') h += '<button class="btn primary sm" data-act="resume" data-id="' + id + '">' + ic('play', 'fill') + 'Retomar</button><button class="btn good sm" data-act="finish" data-id="' + id + '">' + ic('check') + 'Concluir</button>';
-      if (st === 'done') h += '<button class="btn sm" data-act="reopen" data-id="' + id + '">Reabrir</button>';
+      if (st === 'todo') {
+        if (t.accept === 'pending' && mine) h += '<button class="btn primary sm" data-act="accept" data-id="' + id + '">' + ic('check') + 'Aceitar</button><button class="btn sm" data-act="refuse" data-id="' + id + '">Recusar</button>';
+        else if (t.accept === 'refused') h += '<span class="muted">Reatribua em Editar</span>';
+        else h += '<button class="btn primary sm" data-act="start" data-id="' + id + '">' + ic('play', 'fill') + 'Iniciar</button>';
+      }
+      var fin = '<button class="btn good sm" data-act="finish" data-id="' + id + '">' + ic('check') + (A.needsReview(t) ? 'Enviar p/ conferência' : 'Concluir') + '</button>';
+      if (st === 'running') h += '<button class="btn warn sm" data-act="pause" data-id="' + id + '">' + ic('pause', 'fill') + 'Pausar</button>' + fin;
+      if (st === 'paused') h += '<button class="btn primary sm" data-act="resume" data-id="' + id + '">' + ic('play', 'fill') + 'Retomar</button>' + fin;
+      if (st === 'review' && mgr) h += '<button class="btn good sm" data-act="approve" data-id="' + id + '">' + ic('check') + 'Aprovar</button><button class="btn warn sm" data-act="return" data-id="' + id + '">Devolver</button>';
+      if (st === 'review' && !mgr) h += '<span class="muted">Aguardando conferência</span>';
+      if (st === 'done' && mgr) h += '<button class="btn sm" data-act="reopen" data-id="' + id + '">Reabrir</button>';
     }
-    h += '<span class="sp"></span>';
+    h += '<button class="btn sm ghost" data-act="detail" data-id="' + id + '">' + ic('chat') + 'Detalhes</button><span class="sp"></span>';
     if (S.confirmDel === t.id) h += '<span class="muted">Excluir?</span><button class="btn danger solid sm" data-act="del-yes" data-id="' + id + '">Sim</button><button class="btn sm" data-act="del-no">Não</button>';
     else {
-      h += '<button class="icon-btn" data-act="dup" data-id="' + id + '" title="Duplicar" aria-label="Duplicar">' + ic('copy') + '</button>';
-      if (can) h += '<button class="icon-btn" data-act="edit" data-id="' + id + '" title="Editar" aria-label="Editar">' + ic('edit') + '</button><button class="icon-btn" data-act="del" data-id="' + id + '" title="Excluir" aria-label="Excluir">' + ic('trash') + '</button>';
+      if (A.canCreate()) h += '<button class="icon-btn" data-act="dup" data-id="' + id + '" title="Duplicar" aria-label="Duplicar">' + ic('copy') + '</button>';
+      if (can) h += '<button class="icon-btn" data-act="edit" data-id="' + id + '" title="Editar" aria-label="Editar">' + ic('edit') + '</button>';
+      if (A.canDelete(t)) h += '<button class="icon-btn" data-act="del" data-id="' + id + '" title="Excluir" aria-label="Excluir">' + ic('trash') + '</button>';
     }
     h += '</div>';
-    if (A.prefs.showHist && (t.segs || []).length > 1 || (A.prefs.showHist && A.pauseCount(t))) {
+    if (A.prefs.showHist && A.pauseCount(t)) {
       h += '<details class="hist"><summary>Histórico de tempo</summary><ul>';
       t.segs.forEach(function (g) {
         h += '<li><i class="dot' + (g.k === 'p' ? ' p' : '') + '"></i><span class="num">' + A.fmtTime(g.s) + '–' + (g.e ? A.fmtTime(g.e) : 'agora') + '</span><span>' + (g.k === 'w' ? 'Trabalho' : 'Pausa') + ' · ' + A.fmtDur((g.e || now) - g.s) + (g.r ? ' · ' + esc(g.r) : '') + (g.n ? ' — ' + esc(g.n) : '') + '</span></li>';
@@ -155,9 +194,51 @@
     }
     return h + '</article>';
   };
+
+  A.checkListHtml = function (t) {
+    var items = t.checklist || [], can = A.canEdit(t);
+    if (!items.length) return '<p class="sub">Nenhum item. Use para listar os passos da tarefa.</p>';
+    return items.map(function (it) {
+      return '<div class="ck' + (it.done ? ' done' : '') + '"><label><input type="checkbox" data-ck="' + esc(it.id) + '"' + (it.done ? ' checked' : '') + (can ? '' : ' disabled') + '><span>' + esc(it.text) + '</span></label>' +
+        (can ? '<button class="icon-btn" data-act="ck-del" data-i="' + esc(it.id) + '" aria-label="Remover item">' + ic('x') + '</button>' : '') + '</div>';
+    }).join('');
+  };
+  A.comListHtml = function (t) {
+    var L = S.comments.filter(function (c) { return c.taskId === t.id; }).sort(function (a, b) { return a.at - b.at; });
+    if (!L.length) return '<p class="sub">Nenhum comentário ainda.</p>';
+    return L.map(function (c) {
+      var mine = c.uid === S.me.uid;
+      return '<div class="cm' + (mine ? ' mine' : '') + '"><div class="cm-h"><b>' + esc(c.name || '—') + '</b><span class="muted">' + esc(A.fmtDT(c.at)) + '</span>' +
+        (mine || A.isGestor() ? '<button class="icon-btn" data-act="cm-del" data-id="' + esc(c.id) + '" aria-label="Apagar comentário">' + ic('trash') + '</button>' : '') + '</div><p>' + esc(c.text) + '</p></div>';
+    }).join('');
+  };
+  A.logListHtml = function (t) {
+    var L = (t.log || []).slice().reverse();
+    if (!L.length) return '<p class="sub">Sem registros ainda.</p>';
+    return '<ul class="log">' + L.map(function (x) { return '<li><span class="num muted">' + esc(A.fmtDT(x.at)) + '</span><span><b>' + esc(x.n || '—') + '</b> ' + esc(x.a) + (x.d ? ' <em>' + esc(x.d) + '</em>' : '') + '</span></li>'; }).join('') + '</ul>';
+  };
+  A.attGridHtml = function (t, list) {
+    if (!list.length) return '<p class="sub">Nenhuma foto.</p>';
+    return '<div class="att-grid">' + list.map(function (a) {
+      return '<div class="att"><button type="button" class="th" data-act="att-open" data-id="' + esc(a.id) + '" aria-label="Abrir foto ' + esc(a.name) + '"><img src="' + esc(a.thumb) + '" alt="' + esc(a.name) + '"></button>' +
+        (a.by === S.me.uid || A.canManage(t) ? '<button type="button" class="x" data-act="att-del" data-id="' + esc(a.id) + '" aria-label="Apagar foto">' + ic('x') + '</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  };
+  A.detailHtml = function (t) {
+    var can = A.canEdit(t);
+    var h = '<div class="d-top"><h2>' + esc(t.title) + '</h2><p class="sub">' + esc(A.STATUS[t.status]) + ' · ' + esc(t.assignedName || 'Sem responsável') + (t.teamName ? ' · ' + esc(t.teamName) : '') + (t.deptName ? ' · ' + esc(t.deptName) : '') + '</p></div>';
+    h += '<section class="d-sec"><h4>' + ic('checklist') + 'Checklist</h4><div id="d-check-list">' + A.checkListHtml(t) + '</div>' +
+      (can ? '<form class="add-opt" data-form="ck-add" data-id="' + esc(t.id) + '"><input type="text" maxlength="120" placeholder="Novo item… ex.: Testar o sinal" aria-label="Novo item do checklist"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' : '') + '</section>';
+    h += '<section class="d-sec"><h4>' + ic('camera') + 'Fotos</h4><div id="d-att-grid"><p class="sub">Carregando…</p></div>' +
+      '<div class="row" style="margin-top:8px"><label class="btn sm" for="att-file" style="cursor:pointer">' + ic('camera') + 'Adicionar foto</label><input type="file" id="att-file" accept="image/*" multiple class="sr" data-id="' + esc(t.id) + '"><span class="sub">Até 8 fotos por tarefa (reduzidas automaticamente).</span></div></section>';
+    h += '<section class="d-sec"><h4>' + ic('chat') + 'Comentários</h4><div id="d-com-list">' + A.comListHtml(t) + '</div>' +
+      '<form class="cm-form" data-form="cm-add" data-id="' + esc(t.id) + '"><textarea rows="2" maxlength="500" placeholder="Escreva um comentário…" aria-label="Novo comentário"></textarea><button class="btn primary sm" type="submit">Enviar</button></form></section>';
+    h += '<section class="d-sec"><h4>' + ic('history') + 'Histórico de alterações</h4><div id="d-log-list">' + A.logListHtml(t) + '</div></section>';
+    return h + '<div class="foot"><button type="button" class="btn" data-act="m-close">Fechar</button></div>';
+  };
   A.tasksListHtml = function (now) {
     var base = A.taskBase(), f = S.f.status;
-    var cnt = { all: base.length, todo: 0, running: 0, paused: 0, done: 0, late: 0 };
+    var cnt = { all: base.length, todo: 0, running: 0, paused: 0, review: 0, done: 0, late: 0 };
     base.forEach(function (t) { cnt[t.status]++; var k = A.dl(t, now).k; if (k === 'overdue' || k === 'done-late' || k === 'late-start') cnt.late++; });
     var list = base.filter(function (t) {
       if (f === 'all') return !(A.prefs.hideDone && t.status === 'done');
@@ -169,16 +250,16 @@
       if (a.status === 'done') return (b.doneAt || 0) - (a.doneAt || 0);
       return (a.date + (a.pStart || '99')) < (b.date + (b.pStart || '99')) ? -1 : 1;
     });
-    var chips = [['all', 'Todas'], ['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['done', 'Concluídas'], ['late', 'Fora do prazo']];
+    var chips = [['all', 'Todas'], ['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas'], ['late', 'Fora do prazo']];
     var h = '<div class="chips-row" id="t-chips">' + chips.map(function (c) { return '<button class="chip-btn" data-act="t-status" data-s="' + c[0] + '" aria-pressed="' + (f === c[0]) + '">' + c[1] + ' <span class="ct">' + cnt[c[0]] + '</span></button>'; }).join('') + '</div>';
     if (!list.length) {
-      h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou a situação.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row"><button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
+      h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou a situação.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
     } else h += '<div class="tasks">' + list.map(function (t) { return A.taskCard(t, now); }).join('') + '</div>';
     return h;
   };
   A.tasksHtml = function (now) {
     var per = [['today', 'Hoje'], ['week', '7 dias'], ['month', 'Este mês'], ['all', 'Tudo']];
-    return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div><button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button></div>' +
+    return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div>' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div>' +
       '<div class="toolbar"><div class="search">' + ic('search') + '<input type="search" id="t-q" placeholder="Buscar tarefa, pessoa, tipo…" value="' + esc(S.f.q) + '" aria-label="Buscar"></div>' +
       '<div class="seg" id="t-per">' + per.map(function (p) { return '<button data-act="t-per" data-p="' + p[0] + '" aria-pressed="' + (S.f.period === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       '<div id="t-list">' + A.tasksListHtml(now) + '</div>';
@@ -195,7 +276,7 @@
     var per = [['today', 'Hoje'], ['week', '7 dias'], ['month', 'Este mês'], ['all', 'Tudo']];
     var h = '<div class="page-h"><div><h1>Dashboard</h1><p>Visão rápida do que está acontecendo.</p></div><div class="seg">' + per.map(function (p) { return '<button data-act="d-per" data-p="' + p[0] + '" aria-pressed="' + (S.dash.period === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div></div>';
     if (!list.length) return h + '<div class="empty"><h3>Sem dados neste período</h3><p>Crie tarefas ou carregue os exemplos em Configurações para ver o dashboard.</p></div>';
-    var n = { todo: 0, running: 0, paused: 0, done: 0 }, wt = 0, pt = 0, ok = 0, late = 0, nowLate = 0, none = 0, soon = 0, okN = 0, dw = 0;
+    var n = { todo: 0, running: 0, paused: 0, review: 0, done: 0 }, wt = 0, pt = 0, ok = 0, late = 0, nowLate = 0, none = 0, soon = 0, okN = 0, dw = 0;
     list.forEach(function (t) {
       n[t.status]++; wt += A.worked(t, now); pt += A.paused(t, now);
       var k = A.dl(t, now).k;
@@ -205,7 +286,7 @@
     var rate = ok + late ? Math.round(ok / (ok + late) * 100) : null;
     h += '<div class="kpis">' +
       '<div class="card kpi"><div class="k">Tarefas</div><div class="v">' + list.length + '</div><div class="s">' + n.done + ' concluídas</div></div>' +
-      '<div class="card kpi"><div class="k">Em andamento</div><div class="v">' + n.running + '</div><div class="s">' + n.paused + ' pausadas · ' + n.todo + ' a fazer</div></div>' +
+      '<div class="card kpi"><div class="k">Em andamento</div><div class="v">' + n.running + '</div><div class="s">' + n.paused + ' pausadas · ' + n.todo + ' a fazer' + (n.review ? ' · ' + n.review + ' em conferência' : '') + '</div></div>' +
       '<div class="card kpi ' + (nowLate + late ? 'bad' : '') + '"><div class="k">Fora do prazo</div><div class="v">' + (nowLate + late) + '</div><div class="s">' + nowLate + ' atrasadas agora · ' + late + ' concluídas</div></div>' +
       '<div class="card kpi ' + (rate !== null && rate >= 80 ? 'ok' : '') + '"><div class="k">Concluídas no prazo</div><div class="v">' + (rate === null ? '—' : rate + '%') + '</div><div class="s">' + ok + ' de ' + (ok + late) + ' com prazo</div></div>' +
       '<div class="card kpi"><div class="k">Tempo trabalhado</div><div class="v">' + A.fmtDur(wt) + '</div><div class="s">média ' + (n.done ? A.fmtDur(dw / n.done) : '—') + ' por concluída</div></div>' +
@@ -255,10 +336,10 @@
       h += '<tr><td><b>' + esc(key === 'day' ? A.fmtDate(k) : k) + '</b></td><td class="num">' + g.n + '</td><td class="num">' + g.done + '</td><td class="num">' + A.fmtDur(g.w) + '</td><td class="num">' + A.fmtDur(g.p) + '</td><td class="num">' + (g.done ? A.fmtDur(g.dw / g.done) : '—') + '</td><td class="num">' + (g.late ? '<span class="pill bad">' + g.late + '</span>' : 0) + '</td><td class="num">' + g.ok + '</td></tr>';
     });
     h += '<tr class="tot"><td>Total</td><td class="num">' + T.n + '</td><td class="num">' + T.done + '</td><td class="num">' + A.fmtDur(T.w) + '</td><td class="num">' + A.fmtDur(T.p) + '</td><td class="num">' + (T.done ? A.fmtDur(T.dw / T.done) : '—') + '</td><td class="num">' + T.late + '</td><td class="num">' + T.ok + '</td></tr></tbody></table></div>';
-    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
+    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (S.departments.length ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
     list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
       var d = A.dl(t, now);
-      h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
+      h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + (S.departments.length ? '<td>' + esc(t.deptName || '—') + '</td>' : '') + '' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
         '<td class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td></tr>';
     });
     return h + '</tbody></table></div>';
@@ -268,12 +349,18 @@
   A.teamsHtml = function () {
     var R = A.roster(), teams = S.teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
     var h = '<div class="page-h"><div><h1>Equipes e pessoas</h1><p>Quem faz as tarefas e em quais equipes cada um está.</p></div><div class="row"><button class="btn" data-act="p-new">' + ic('plus') + 'Nova pessoa</button><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
+    h += '<h3 class="sec-t">Departamentos</h3><div class="card" style="margin-bottom:18px"><p class="sub" style="margin-bottom:10px">Setores da empresa (ex.: Suporte, Instalação, Financeiro). Pessoas, equipes e tarefas pertencem a um departamento; o supervisor enxerga o dele.</p><div class="opts">' +
+      (S.departments.length ? S.departments.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); }).map(function (d) {
+        return '<span class="opt">' + esc(d.name) + '<button data-act="dp-edit" data-id="' + esc(d.id) + '" aria-label="Renomear ' + esc(d.name) + '">' + ic('edit') + '</button>' +
+          (S.confirmDel === 'd' + d.id ? '<button class="btn danger solid sm" data-act="dp-del-yes" data-id="' + esc(d.id) + '">Excluir</button><button class="btn sm" data-act="del-no">Não</button>' : '<button data-act="dp-del" data-id="' + esc(d.id) + '" aria-label="Excluir ' + esc(d.name) + '">' + ic('x') + '</button>') + '</span>';
+      }).join('') : '<span class="sub">Nenhum departamento ainda.</span>') + '</div>' +
+      '<form class="add-opt" data-form="dp-add"><input type="text" maxlength="50" placeholder="Novo departamento… ex.: Suporte técnico" aria-label="Novo departamento"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form></div>';
     h += '<h3 class="sec-t">Equipes</h3>';
     if (!teams.length) h += '<div class="empty" style="margin-bottom:18px"><h3>Nenhuma equipe ainda</h3><p>Crie uma equipe e escolha os membros. Na tarefa, ao escolher a equipe, só os membros dela aparecem como responsáveis.</p><div class="row"><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
     else {
       h += '<div class="fcards" style="margin-bottom:18px">' + teams.map(function (t) {
         var mem = A.teamMembers(t), n = S.tasks.filter(function (x) { return x.teamId === t.id; }).length;
-        return '<article class="card fcard"><h3>' + ic('team') + esc(t.name) + ' <span class="pill">' + mem.length + (mem.length === 1 ? ' membro' : ' membros') + '</span></h3><p class="sub">' + n + (n === 1 ? ' tarefa' : ' tarefas') + ' nesta equipe</p>' +
+        return '<article class="card fcard"><h3>' + ic('team') + esc(t.name) + (t.deptId ? ' <span class="pill cf">' + esc(A.deptName(t.deptId)) + '</span>' : '') + ' <span class="pill">' + mem.length + (mem.length === 1 ? ' membro' : ' membros') + '</span></h3><p class="sub">' + n + (n === 1 ? ' tarefa' : ' tarefas') + ' nesta equipe</p>' +
           '<div class="opts">' + (mem.length ? mem.map(function (m) { return '<span class="opt">' + esc(m.name) + (m.login ? '' : ' <em class="muted">· sem login</em>') + '</span>'; }).join('') : '<span class="sub">Sem membros.</span>') + '</div>' +
           '<div class="row"><button class="btn sm" data-act="tm-edit" data-id="' + esc(t.id) + '">' + ic('edit') + 'Editar</button><span style="flex:1"></span>' +
           (S.confirmDel === 'm' + t.id ? '<span class="muted">Excluir?</span><button class="btn danger solid sm" data-act="tm-del-yes" data-id="' + esc(t.id) + '">Sim</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="tm-del" data-id="' + esc(t.id) + '" aria-label="Excluir equipe">' + ic('trash') + '</button>') + '</div></article>';
@@ -283,7 +370,7 @@
     if (!R.length) return h + '<div class="empty"><h3>Ninguém cadastrado</h3></div>';
     h += '<div class="card"><div class="users" style="margin:0">' + R.map(function (r) {
       var inT = teams.filter(function (t) { return (t.memberIds || []).indexOf(r.id) >= 0; }).map(function (t) { return t.name; });
-      var sub = (r.login ? 'Com login · ' + A.roleName(r.role) : 'Sem login' + (r.job ? ' · ' + esc(r.job) : '') + (r.phone ? ' · ' + esc(r.phone) : '')) + (inT.length ? ' · ' + inT.map(esc).join(', ') : '');
+      var sub = (r.dept ? A.deptName(r.dept) + ' · ' : '') + (r.login ? 'Com login · ' + A.roleName(r.role) : 'Sem login' + (r.job ? ' · ' + esc(r.job) : '') + (r.phone ? ' · ' + esc(r.phone) : '')) + (inT.length ? ' · ' + inT.map(esc).join(', ') : '');
       return '<div class="user"><span class="av">' + esc((r.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(r.name) + '</b><span>' + sub + '</span></div>' +
         (r.login ? '<span class="pill">Ver em Ajustes</span>' : '<button class="icon-btn" data-act="p-edit" data-id="' + esc(r.id) + '" aria-label="Editar">' + ic('edit') + '</button>' +
           (S.confirmDel === 'p' + r.id ? '<button class="btn danger solid sm" data-act="p-del-yes" data-id="' + esc(r.id) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="p-del" data-id="' + esc(r.id) + '" aria-label="Remover">' + ic('trash') + '</button>')) + '</div>';
@@ -330,15 +417,22 @@
     if (g) {
       h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
         '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
+      var R = A.rules();
+      function rsw(k, title, desc) { return '<div class="setting"><div class="tx"><b>' + title + '</b><span>' + desc + '</span></div><label class="switch"><input type="checkbox" data-rule="' + k + '"' + (R[k] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><i></i></label></div>'; }
+      h += '<section class="card"><h3>Regras da empresa</h3>' + rsw('requireAccept', 'Responsável precisa aceitar', 'Quem recebe a tarefa escolhe Aceitar ou Recusar (com motivo) antes de iniciar') +
+        rsw('requireApproval', 'Conferência ao concluir', 'Quando um funcionário conclui, a tarefa vai para “Em conferência” e o gestor/supervisor aprova ou devolve') +
+        rsw('dateJustify', 'Justificar mudança de prazo', 'Funcionário precisa explicar ao alterar a data ou hora do prazo (fica no histórico)') +
+        rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
       h += '<section class="card"><h3>Motivos de pausa</h3><p class="sub" style="margin-bottom:10px">Lista que aparece quando alguém pausa uma tarefa. Os relatórios somam o tempo parado por motivo. Há sempre a opção “Outro motivo” para texto livre.</p><div class="opts">' + (A.pauseReasons().length ? A.pauseReasons().map(function (o, j) { return '<span class="opt">' + esc(o) + '<button data-act="pr-del" data-j="' + j + '" aria-label="Remover ' + esc(o) + '">' + ic('x') + '</button></span>'; }).join('') : '<span class="sub">Nenhum motivo — só “Outro motivo”.</span>') + '</div>' +
         '<form class="add-opt" data-form="pr-add"><input type="text" maxlength="60" placeholder="Novo motivo… ex.: Aguardando peça" aria-label="Novo motivo de pausa"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' +
         (Array.isArray(S.ws.pauseReasons) ? '<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="pr-reset">Restaurar lista padrão</button></div>' : '') + '</section>';
       h += '<section class="card"><h3>Usuários</h3><div class="users">' + S.members.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'pt-BR'); }).map(function (m) {
         var me = m.uid === S.me.uid;
         return '<div class="user"><span class="av">' + esc((m.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(m.name) + (me ? ' (você)' : '') + '</b><span>' + esc(m.email) + '</span></div>' +
-          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '"><option value="tecnico"' + (m.role === 'tecnico' ? ' selected' : '') + '>Funcionário</option><option value="gestor"' + (m.role === 'gestor' ? ' selected' : '') + '>Gestor</option></select>' +
+          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '">' + [['tecnico', 'Funcionário'], ['supervisor', 'Supervisor'], ['gestor', 'Gestor']].map(function (r) { return '<option value="' + r[0] + '"' + (m.role === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
+            (S.departments.length ? '<select data-udept="' + esc(m.uid) + '" style="width:auto" aria-label="Departamento de ' + esc(m.name) + '"><option value="">Sem depto.</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (m.dept === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select>' : '') +
             (S.confirmDel === 'u' + m.uid ? '<button class="btn danger solid sm" data-act="u-del-yes" data-id="' + esc(m.uid) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="u-del" data-id="' + esc(m.uid) + '" aria-label="Remover usuário">' + ic('trash') + '</button>')) + '</div>';
-      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
+      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + (i.dept ? ' · ' + esc(A.deptName(i.dept)) : '') + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
     }
     h += '<section class="card"><h3>Dados</h3><div class="setting"><div class="tx"><b>Exportar tudo para Excel</b><span>Resumo, tarefas e pausas em um arquivo .xlsx</span></div><button class="btn sm primary" data-act="xlsx-all">' + ic('download') + 'Exportar</button></div>' +
       (g ? '<div class="setting"><div class="tx"><b>Carregar exemplos</b><span>Cria tarefas de exemplo para conhecer o sistema</span></div><button class="btn sm" data-act="seed">Carregar</button></div>' : '') + '</section>';

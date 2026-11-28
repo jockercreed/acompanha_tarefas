@@ -36,6 +36,11 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2A5.5 5.5 0 0 1 21.5 20"/>',
     eye: '<path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    building: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    checklist: '<path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
     up: '<path d="M18 15l-6-6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
     alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'
   };
@@ -80,11 +85,12 @@
   /* Estado do prazo — usado em cartões, notificações, dashboard e relatórios */
   A.dl = function (t, now) {
     var end = A.plannedEnd(t), warn = (A.prefs.warnMin || 15) * 60000;
-    if (t.status === 'done') {
-      if (!end) return { k: 'none', label: 'Concluída', cls: 'ok' };
+    if (t.status === 'done' || t.status === 'review') {
+      var fin = t.status === 'done' ? 'Concluída' : 'Enviada';
+      if (!end) return { k: 'none', label: fin, cls: 'ok' };
       var late = (t.doneAt || now) - end;
-      return late > 60000 ? { k: 'done-late', label: 'Concluída com ' + A.fmtDur(late) + ' de atraso', cls: 'bad', late: late }
-        : { k: 'done-ok', label: 'Concluída no prazo', cls: 'ok' };
+      return late > 60000 ? { k: 'done-late', label: fin + ' com ' + A.fmtDur(late) + ' de atraso', cls: 'bad', late: late }
+        : { k: 'done-ok', label: fin + ' no prazo', cls: 'ok' };
     }
     if (end) {
       if (now > end) return { k: 'overdue', label: 'Atrasada há ' + A.fmtDur(now - end), cls: 'bad', late: now - end };
@@ -95,7 +101,7 @@
     if (end) return { k: 'ok', label: 'No prazo · até ' + A.endLabel(t), cls: 'ok', left: end - now };
     return { k: 'none', label: 'Sem prazo', cls: '' };
   };
-  A.STATUS = { todo: 'A fazer', running: 'Em andamento', paused: 'Pausada', done: 'Concluída' };
+  A.STATUS = { todo: 'A fazer', running: 'Em andamento', paused: 'Pausada', review: 'Em conferência', done: 'Concluída' };
 
   /* ---------- Campos personalizados ---------- */
   A.FTYPES = { list: 'Lista de opções', text: 'Texto', number: 'Número', date: 'Data', bool: 'Sim / Não' };
@@ -107,7 +113,7 @@
     return String(v);
   };
   A.groupKeys = function (fields) {
-    var g = [['owner', 'Responsável'], ['team', 'Equipe'], ['status', 'Situação'], ['prazo', 'Prazo']];
+    var g = [['owner', 'Responsável'], ['team', 'Equipe'], ['dept', 'Departamento'], ['status', 'Situação'], ['prazo', 'Prazo']];
     fields.forEach(function (f) { if (f.type === 'list' || f.type === 'text') g.push(['f:' + f.id, f.name]); });
     g.push(['day', 'Dia'], ['month', 'Mês']);
     return g;
@@ -115,6 +121,7 @@
   A.groupVal = function (t, key, fields, now) {
     if (key === 'owner') return t.assignedName || 'Sem responsável';
     if (key === 'team') return t.teamName || 'Sem equipe';
+    if (key === 'dept') return t.deptName || 'Sem departamento';
     if (key === 'status') return A.STATUS[t.status];
     if (key === 'prazo') { var k = A.dl(t, now).k; return ({ 'done-ok': 'No prazo', ok: 'No prazo', none: 'Sem prazo', soon: 'Vencendo', overdue: 'Fora do prazo', 'done-late': 'Fora do prazo', 'late-start': 'Início atrasado' })[k]; }
     if (key === 'day') return t.date;
@@ -162,17 +169,18 @@
 
   /* ---------- Exportação (Excel e CSV) ---------- */
   A.detailTable = function (tasks, fields, now) {
-    var head = ['Data', 'Dia', 'Tarefa (o quê)', 'Por quê', 'Como', 'Responsável', 'Equipe'];
+    var head = ['Data', 'Dia', 'Tarefa (o quê)', 'Por quê', 'Como', 'Responsável', 'Equipe', 'Departamento'];
     fields.forEach(function (f) { head.push(f.name); });
-    head = head.concat(['Previsto início', 'Data do prazo', 'Previsto término', 'Início real', 'Término real', 'Tempo trabalhado (min)', 'Tempo parado (min)', 'Pausas', 'Situação', 'Prazo', 'Atraso (min)', 'Resultado / observação']);
+    head = head.concat(['Previsto início', 'Data do prazo', 'Previsto término', 'Início real', 'Término real', 'Tempo trabalhado (min)', 'Tempo parado (min)', 'Pausas', 'Situação', 'Prazo', 'Atraso (min)', 'Aceite', 'Aprovação', 'Resultado / observação']);
     var rows = [head];
     tasks.slice().sort(function (a, b) { return (a.date + (a.pStart || '')) < (b.date + (b.pStart || '')) ? -1 : 1; }).forEach(function (t) {
-      var d = A.dl(t, now), r = [A.fmtDate(t.date), A.weekday(t.date), t.title, t.why || '', t.how || '', t.assignedName || '', t.teamName || ''];
+      var d = A.dl(t, now), r = [A.fmtDate(t.date), A.weekday(t.date), t.title, t.why || '', t.how || '', t.assignedName || '', t.teamName || '', t.deptName || ''];
       fields.forEach(function (f) { var v = t.cf && t.cf[f.id]; r.push(f.type === 'number' && v !== '' && v != null && isFinite(+v) ? +v : A.cfVal(t, f)); });
       r.push(t.pStart || '', t.dateEnd ? A.fmtDate(t.dateEnd) : (t.pEnd ? A.fmtDate(t.date) : ''), t.pEnd || '', A.startedAt(t) ? A.fmtDT(A.startedAt(t)) : '', t.doneAt ? A.fmtDT(t.doneAt) : '',
         Math.round(A.worked(t, now) / 60000), Math.round(A.paused(t, now) / 60000), A.pauseCount(t), A.STATUS[t.status],
         ({ 'done-ok': 'No prazo', ok: 'No prazo', none: 'Sem prazo', soon: 'Vencendo', overdue: 'Fora do prazo', 'done-late': 'Fora do prazo', 'late-start': 'Início atrasado' })[d.k],
-        d.late ? Math.round(d.late / 60000) : 0, t.result || '');
+        d.late ? Math.round(d.late / 60000) : 0,
+        ({ pending: 'Aguardando aceite', accepted: 'Aceita', refused: 'Recusada' })[t.accept] || '', t.approvedBy ? 'Aprovada por ' + t.approvedBy : (t.status === 'review' ? 'Aguardando conferência' : ''), t.result || '');
       rows.push(r);
     });
     return rows;
