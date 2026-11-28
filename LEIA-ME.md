@@ -52,6 +52,13 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
 - Para trazer a equipe: gestor vai em **Configurações → Convidar usuário**, informa nome e e-mail.
   A pessoa abre o site, toca em **Criar conta**, deixa o campo da empresa em branco, usa **aquele e-mail**,
   escolhe a própria senha, confirma o e-mail e já entra na empresa. Ninguém precisa compartilhar senha.
+- **Modo de uso** (Configurações → Modo de uso, só gestor): **Comum** = só tarefas, prazos, pausas, relatórios, checklist,
+  fotos e comentários, sem departamentos, supervisor, aceite, conferência, rotinas, quadro e desempenho por funcionário.
+  **Avançado** = tudo isso. Trocar não apaga dados, e ao voltar ao Avançado as regras anteriores são restauradas.
+- **Confirmações**: antes de salvar, iniciar, aprovar, mudar perfil/regra etc. o app pede confirmação
+  (desligável em Configurações → Pedir confirmação nas ações; exclusões sempre pedem).
+- **Campos obrigatórios ao criar tarefa**: título, data de início, início previsto (hora), data do prazo e término previsto (hora).
+- Tela de carregamento com o ícone do Acompanha se desenhando em cada operação, e aviso "Logado com sucesso!" ao entrar.
 - **Perfis**
   - **Funcionário**: vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as de equipe dele sem responsável).
   - **Supervisor** (chefe de departamento): vê as tarefas do departamento dele, atribui só a pessoas do departamento,
@@ -60,6 +67,14 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
   As regras valem no banco (RLS e gatilho), não só na tela.
 - **Departamentos**: aba *Equipes* → Departamentos. Pessoas, equipes, usuários e tarefas podem pertencer a um departamento;
   os relatórios mostram a coluna Departamento e dá para agrupar por ele.
+- **Permissões por perfil**: em *Configurações → Regras e permissões* o gestor decide se o funcionário vê o Dashboard
+  (desligado por padrão) e os Relatórios. Em cada departamento (*Editar*) ele escolhe se todos do departamento veem as
+  tarefas dele ou só cada um as suas.
+- **Rotinas** (botão na aba Tarefas, para gestor/supervisor): tarefas que se repetem (todo dia, seg–sex, dias da semana,
+  dia do mês), com responsável, checklist e horários. A tarefa do dia é criada quando um gestor/supervisor abre o app
+  (não cria retroativo de dias em que ninguém abriu).
+- **Quadro**: na aba Tarefas, alterne *Lista* / *Quadro* (colunas por situação).
+- **Desempenho por funcionário**: em Relatórios (gestor/supervisor): concluídas, pontualidade, tempo trabalhado/parado, devolvidas.
 - **Aceite**: ao receber uma tarefa de outra pessoa, o responsável toca em Aceitar ou Recusar (com motivo). Só então inicia.
 - **Conferência**: quando um funcionário conclui, a tarefa vai para *Em conferência*; supervisor/gestor Aprova ou
   Devolve com um comentário (volta pausada). Só supervisor/gestor reabre tarefa concluída.

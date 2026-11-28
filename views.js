@@ -4,7 +4,7 @@
   var A = window.A, esc = A.esc, ic = A.ic;
 
   var S = A.S = {
-    me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], ready: {}, detail: null,
+    me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], recurring: [], ready: {}, detail: null,
     view: 'tarefas', f: { q: '', status: 'all', period: 'month' }, dash: { period: 'week', group: 'owner' },
     rep: { from: '', to: '', group: 'owner' }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
   };
@@ -21,12 +21,20 @@
   A.isSup = function () { return !!(S.me && S.me.role === 'supervisor'); };
   A.myDept = function () { return (S.me && S.me.dept) || ''; };
   A.deptName = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return d ? d.name : ''; };
-  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empDelete: false };
-  A.rules = function () { return Object.assign({}, A.RULES, S.ws.rules || {}); };
+  A.deptShare = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return !!(d && d.share); };
+  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empDelete: false, empDash: false, empReports: true };
+  A.adv = function () { return !(S.ws.rules && S.ws.rules.mode === 'comum'); };
+  A.deptsOn = function () { return A.adv() && S.departments.length > 0; };
+  A.rules = function () {
+    var r = Object.assign({}, A.RULES, S.ws.rules || {});
+    if (!A.adv()) { r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.empDash = true; r.empReports = true; }
+    return r;
+  };
   A.canSee = function (t) {
     if (A.isGestor() || !S.me) return true;
     if (t.createdBy === S.me.uid || t.assignedTo === S.me.uid) return true;
     if (A.isSup() && A.myDept() && t.deptId === A.myDept()) return true;
+    if (t.deptId && t.deptId === A.myDept() && A.deptShare(t.deptId)) return true;
     if (t.assignedTo) return false;
     var tm = t.teamId && S.teams.filter(function (x) { return x.id === t.teamId; })[0];
     return !!(tm && (tm.memberIds || []).indexOf(S.me.uid) >= 0);
@@ -75,7 +83,14 @@
 
   /* ---------- Cabeçalho / navegação ---------- */
   var NAV = [['tarefas', 'Tarefas', 'tasks'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
-  A.navItems = function () { return NAV.filter(function (n) { return (n[0] !== 'campos' && n[0] !== 'equipes') || A.isGestor(); }); };
+  A.canView = function (v) {
+    if (v === 'dashboard') return A.isGestor() || A.isSup() || !!A.rules().empDash;
+    if (v === 'relatorios') return A.isGestor() || A.isSup() || !!A.rules().empReports;
+    if (v === 'campos' || v === 'equipes') return A.isGestor();
+    if (v === 'rotinas') return A.adv() && (A.isGestor() || A.isSup());
+    return true;
+  };
+  A.navItems = function () { return NAV.filter(function (n) { return A.canView(n[0]); }); };
   A.chromeHtml = function () {
     var items = A.navItems();
     return {
@@ -254,13 +269,20 @@
     var h = '<div class="chips-row" id="t-chips">' + chips.map(function (c) { return '<button class="chip-btn" data-act="t-status" data-s="' + c[0] + '" aria-pressed="' + (f === c[0]) + '">' + c[1] + ' <span class="ct">' + cnt[c[0]] + '</span></button>'; }).join('') + '</div>';
     if (!list.length) {
       h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou a situação.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
+    } else if (A.adv() && A.prefs.layout === 'board' && f === 'all') {
+      var cols = [['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas']];
+      h += '<div class="board">' + cols.map(function (c) {
+        var L = list.filter(function (t) { return t.status === c[0]; });
+        return '<section class="b-col"><h3>' + c[1] + ' <span class="ct">' + L.length + '</span></h3>' + (L.length ? L.map(function (t) { return A.taskCard(t, now); }).join('') : '<p class="sub">Nada aqui.</p>') + '</section>';
+      }).join('') + '</div>';
     } else h += '<div class="tasks">' + list.map(function (t) { return A.taskCard(t, now); }).join('') + '</div>';
     return h;
   };
   A.tasksHtml = function (now) {
     var per = [['today', 'Hoje'], ['week', '7 dias'], ['month', 'Este mês'], ['all', 'Tudo']];
-    return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div>' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div>' +
+    return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div>' + '<div class="row">' + (A.canView('rotinas') ? '<a class="btn" href="#rotinas">' + ic('repeat') + 'Rotinas</a>' : '') + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div></div>' +
       '<div class="toolbar"><div class="search">' + ic('search') + '<input type="search" id="t-q" placeholder="Buscar tarefa, pessoa, tipo…" value="' + esc(S.f.q) + '" aria-label="Buscar"></div>' +
+      (A.adv() ? '<div class="seg" id="t-lay"><button data-act="lay" data-v="list" aria-pressed="' + (A.prefs.layout !== 'board') + '">' + ic('tasks') + 'Lista</button><button data-act="lay" data-v="board" aria-pressed="' + (A.prefs.layout === 'board') + '">' + ic('board') + 'Quadro</button></div>' : '') +
       '<div class="seg" id="t-per">' + per.map(function (p) { return '<button data-act="t-per" data-p="' + p[0] + '" aria-pressed="' + (S.f.period === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       '<div id="t-list">' + A.tasksListHtml(now) + '</div>';
   };
@@ -329,6 +351,7 @@
     h += '<div class="card" style="margin-bottom:14px"><div class="grid3"><div class="fld"><label class="lab" for="r-from">De</label><input type="date" id="r-from" value="' + S.rep.from + '"></div><div class="fld"><label class="lab" for="r-to">Até</label><input type="date" id="r-to" value="' + S.rep.to + '"></div>' +
       '<div class="fld"><label class="lab" for="r-group">Agrupar por</label><select id="r-group">' + keys.map(function (k) { return '<option value="' + esc(k[0]) + '"' + (key === k[0] ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select></div></div></div>';
     if (!list.length) return h + '<div class="empty"><h3>Nenhuma tarefa neste período</h3><p>Ajuste as datas acima.</p></div>';
+    if (A.adv() && (A.isGestor() || A.isSup())) h += A.perfHtml(list, now);
     h += '<h3 class="sec-t">Resumo por ' + esc(label.toLowerCase()) + '</h3><div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>' + esc(label) + '</th><th>Tarefas</th><th>Concluídas</th><th>Trabalhado</th><th>Parado</th><th>Média/concluída</th><th>Fora do prazo</th><th>No prazo</th></tr></thead><tbody>';
     var T = { n: 0, done: 0, w: 0, p: 0, late: 0, ok: 0, dw: 0 };
     gk.forEach(function (k) {
@@ -336,25 +359,30 @@
       h += '<tr><td><b>' + esc(key === 'day' ? A.fmtDate(k) : k) + '</b></td><td class="num">' + g.n + '</td><td class="num">' + g.done + '</td><td class="num">' + A.fmtDur(g.w) + '</td><td class="num">' + A.fmtDur(g.p) + '</td><td class="num">' + (g.done ? A.fmtDur(g.dw / g.done) : '—') + '</td><td class="num">' + (g.late ? '<span class="pill bad">' + g.late + '</span>' : 0) + '</td><td class="num">' + g.ok + '</td></tr>';
     });
     h += '<tr class="tot"><td>Total</td><td class="num">' + T.n + '</td><td class="num">' + T.done + '</td><td class="num">' + A.fmtDur(T.w) + '</td><td class="num">' + A.fmtDur(T.p) + '</td><td class="num">' + (T.done ? A.fmtDur(T.dw / T.done) : '—') + '</td><td class="num">' + T.late + '</td><td class="num">' + T.ok + '</td></tr></tbody></table></div>';
-    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (S.departments.length ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
+    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (A.deptsOn() ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
     list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
       var d = A.dl(t, now);
-      h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + (S.departments.length ? '<td>' + esc(t.deptName || '—') + '</td>' : '') + '' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
+      h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + (A.deptsOn() ? '<td>' + esc(t.deptName || '—') + '</td>' : '') + '' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
         '<td class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td></tr>';
     });
     return h + '</tbody></table></div>';
   };
 
   /* ---------- Equipes e pessoas ---------- */
+  A.deptBlock = function () {
+    return '<div class="card" style="margin-bottom:18px"><p class="sub" style="margin-bottom:10px">Setores da empresa (ex.: Suporte, Instalação, Financeiro). Pessoas, equipes, usuários e tarefas pertencem a um departamento. Toque em <b>Editar</b> para renomear e escolher o que cada um vê.</p><div class="dept-list">' +
+      (S.departments.length ? S.departments.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); }).map(function (d) {
+        var nU = S.members.filter(function (m) { return m.dept === d.id; }).length, nT = S.tasks.filter(function (t) { return t.deptId === d.id; }).length;
+        return '<div class="dept"><div class="tx"><b>' + esc(d.name) + '</b><span>' + nU + (nU === 1 ? ' usuário' : ' usuários') + ' · ' + nT + (nT === 1 ? ' tarefa' : ' tarefas') + ' · ' + (d.share ? 'todos do departamento veem as tarefas' : 'cada funcionário vê só as dele') + '</span></div>' +
+          '<button class="btn sm" data-act="dp-edit" data-id="' + esc(d.id) + '">' + ic('edit') + 'Editar</button>' +
+          (S.confirmDel === 'd' + d.id ? '<button class="btn danger solid sm" data-act="dp-del-yes" data-id="' + esc(d.id) + '">Excluir</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="dp-del" data-id="' + esc(d.id) + '" aria-label="Excluir ' + esc(d.name) + '">' + ic('trash') + '</button>') + '</div>';
+      }).join('') : '<p class="sub">Nenhum departamento ainda. Crie o primeiro abaixo.</p>') + '</div>' +
+      '<form class="add-opt" data-form="dp-add"><input type="text" maxlength="50" placeholder="Novo departamento… ex.: Suporte técnico" aria-label="Novo departamento"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form></div>';
+  };
   A.teamsHtml = function () {
     var R = A.roster(), teams = S.teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
     var h = '<div class="page-h"><div><h1>Equipes e pessoas</h1><p>Quem faz as tarefas e em quais equipes cada um está.</p></div><div class="row"><button class="btn" data-act="p-new">' + ic('plus') + 'Nova pessoa</button><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
-    h += '<h3 class="sec-t">Departamentos</h3><div class="card" style="margin-bottom:18px"><p class="sub" style="margin-bottom:10px">Setores da empresa (ex.: Suporte, Instalação, Financeiro). Pessoas, equipes e tarefas pertencem a um departamento; o supervisor enxerga o dele.</p><div class="opts">' +
-      (S.departments.length ? S.departments.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); }).map(function (d) {
-        return '<span class="opt">' + esc(d.name) + '<button data-act="dp-edit" data-id="' + esc(d.id) + '" aria-label="Renomear ' + esc(d.name) + '">' + ic('edit') + '</button>' +
-          (S.confirmDel === 'd' + d.id ? '<button class="btn danger solid sm" data-act="dp-del-yes" data-id="' + esc(d.id) + '">Excluir</button><button class="btn sm" data-act="del-no">Não</button>' : '<button data-act="dp-del" data-id="' + esc(d.id) + '" aria-label="Excluir ' + esc(d.name) + '">' + ic('x') + '</button>') + '</span>';
-      }).join('') : '<span class="sub">Nenhum departamento ainda.</span>') + '</div>' +
-      '<form class="add-opt" data-form="dp-add"><input type="text" maxlength="50" placeholder="Novo departamento… ex.: Suporte técnico" aria-label="Novo departamento"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form></div>';
+    if (A.adv()) h += '<h3 class="sec-t">Departamentos</h3>' + A.deptBlock();
     h += '<h3 class="sec-t">Equipes</h3>';
     if (!teams.length) h += '<div class="empty" style="margin-bottom:18px"><h3>Nenhuma equipe ainda</h3><p>Crie uma equipe e escolha os membros. Na tarefa, ao escolher a equipe, só os membros dela aparecem como responsáveis.</p><div class="row"><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
     else {
@@ -376,6 +404,44 @@
           (S.confirmDel === 'p' + r.id ? '<button class="btn danger solid sm" data-act="p-del-yes" data-id="' + esc(r.id) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="p-del" data-id="' + esc(r.id) + '" aria-label="Remover">' + ic('trash') + '</button>')) + '</div>';
     }).join('') + '</div></div>';
     return h;
+  };
+
+  /* ---------- Rotinas (tarefas recorrentes) ---------- */
+  var WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  A.freqText = function (r) {
+    if (r.freq === 'daily') return 'Todo dia';
+    if (r.freq === 'weekdays') return 'Segunda a sexta';
+    if (r.freq === 'weekly') return 'Toda ' + (r.days || []).map(function (d) { return WD[d]; }).join(', ');
+    return 'Todo dia ' + (r.dom || 1) + ' do mês';
+  };
+  A.routinesHtml = function () {
+    var L = (S.recurring || []).slice().sort(function (a, b) { return a.title.localeCompare(b.title, 'pt-BR'); });
+    var h = '<div class="page-h"><div><h1>Rotinas</h1><p>Tarefas que se repetem. O sistema cria a tarefa do dia sozinho quando um gestor ou supervisor abre o app.</p></div><div class="row"><a class="btn" href="#tarefas">Voltar</a><button class="btn primary" data-act="r-new">' + ic('plus') + 'Nova rotina</button></div></div>';
+    if (!L.length) return h + '<div class="empty"><h3>Nenhuma rotina ainda</h3><p>Ex.: “Checklist da torre” toda segunda, “Fechamento do caixa” todo dia 5.</p><div class="row"><button class="btn primary" data-act="r-new">' + ic('plus') + 'Nova rotina</button></div></div>';
+    return h + '<div class="fcards">' + L.map(function (r) {
+      return '<article class="card fcard"><h3>' + ic('repeat') + esc(r.title) + ' <span class="pill ' + (r.active === false ? '' : 'ok') + '">' + (r.active === false ? 'Pausada' : 'Ativa') + '</span></h3><p class="sub">' + esc(A.freqText(r)) + (r.pStart || r.pEnd ? ' · ' + esc(r.pStart || '—') + '–' + esc(r.pEnd || '—') : '') + '</p>' +
+        '<p class="sub">' + esc(r.assignedName || 'Sem responsável') + (r.deptName ? ' · ' + esc(r.deptName) : '') + (r.teamName ? ' · ' + esc(r.teamName) : '') + '</p>' +
+        '<div class="row"><button class="btn sm" data-act="r-edit" data-id="' + esc(r.id) + '">' + ic('edit') + 'Editar</button><button class="btn sm" data-act="r-toggle" data-id="' + esc(r.id) + '">' + (r.active === false ? 'Reativar' : 'Pausar') + '</button><span style="flex:1"></span>' +
+        (S.confirmDel === 'r' + r.id ? '<button class="btn danger solid sm" data-act="r-del-yes" data-id="' + esc(r.id) + '">Excluir</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="r-del" data-id="' + esc(r.id) + '" aria-label="Excluir rotina">' + ic('trash') + '</button>') + '</div></article>';
+    }).join('') + '</div>';
+  };
+  /* Desempenho por funcionário (gestor/supervisor) */
+  A.perfHtml = function (list, now) {
+    var P = {};
+    list.forEach(function (t) {
+      var k = t.assignedName || 'Sem responsável', g = P[k] || (P[k] = { n: 0, done: 0, ok: 0, late: 0, open: 0, w: 0, p: 0, dw: 0, ret: 0 });
+      g.n++; g.w += A.worked(t, now); g.p += A.paused(t, now);
+      var dk = A.dl(t, now).k;
+      if (t.status === 'done') { g.done++; g.dw += A.worked(t, now); } else g.open++;
+      if (dk === 'done-ok') g.ok++; if (dk === 'done-late' || dk === 'overdue' || dk === 'late-start') g.late++;
+      g.ret += (t.log || []).filter(function (x) { return x.a === 'devolveu para ajuste'; }).length;
+    });
+    var ks = Object.keys(P).sort(function (a, b) { return P[b].done - P[a].done || a.localeCompare(b, 'pt-BR'); });
+    if (!ks.length) return '';
+    return '<h3 class="sec-t">Desempenho por funcionário</h3><div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>Funcionário</th><th>Tarefas</th><th>Concluídas</th><th>Em aberto</th><th>No prazo</th><th>Atrasos</th><th>Pontualidade</th><th>Trabalhado</th><th>Parado</th><th>Média/concluída</th><th>Devolvidas</th></tr></thead><tbody>' + ks.map(function (k) {
+      var g = P[k], rate = g.ok + g.late ? Math.round(g.ok / (g.ok + g.late) * 100) : null;
+      return '<tr><td><b>' + esc(k) + '</b></td><td class="num">' + g.n + '</td><td class="num">' + g.done + '</td><td class="num">' + g.open + '</td><td class="num">' + g.ok + '</td><td class="num">' + (g.late ? '<span class="pill bad">' + g.late + '</span>' : 0) + '</td><td class="num">' + (rate === null ? '—' : rate + '%') + '</td><td class="num">' + A.fmtDur(g.w) + '</td><td class="num">' + A.fmtDur(g.p) + '</td><td class="num">' + (g.done ? A.fmtDur(g.dw / g.done) : '—') + '</td><td class="num">' + g.ret + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
   };
 
   /* ---------- Campos personalizados ---------- */
@@ -412,25 +478,27 @@
     h += '<section class="card"><h3>Notificações</h3><div class="setting"><div class="tx"><b>Avisar antes do prazo</b><span>Tarefa aparece como “vencendo” neste tempo</span></div><select data-pref="warnMin" style="width:auto">' + [5, 10, 15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (p.warnMin === m ? ' selected' : '') + '>' + (m >= 60 ? m / 60 + ' h' : m + ' min') + '</option>'; }).join('') + '</select></div>' +
       '<div class="setting"><div class="tx"><b>Avisos do navegador</b><span id="perm-txt">' + A.permText() + '</span></div><button class="btn sm" data-act="n-perm">' + (p.browserNotify ? 'Desligar' : 'Ativar') + '</button></div>' +
       sw('sound', 'Som ao receber aviso', 'Um “bip” curto quando algo atrasar ou estiver vencendo') + '</section>';
-    h += '<section class="card"><h3>Deixar mais limpo</h3>' + sw('showWhy', 'Mostrar “Por quê” nos cartões', 'O objetivo da tarefa') + sw('showHow', 'Mostrar “Como” nos cartões', 'O método ou passos') + sw('showHist', 'Mostrar histórico de tempo', 'Pausas e trechos trabalhados') + sw('hideDone', 'Esconder concluídas na lista', 'Elas continuam nos relatórios') +
+    h += '<section class="card"><h3>Deixar mais limpo</h3>' + sw('showWhy', 'Mostrar “Por quê” nos cartões', 'O objetivo da tarefa') + sw('showHow', 'Mostrar “Como” nos cartões', 'O método ou passos') + sw('showHist', 'Mostrar histórico de tempo', 'Pausas e trechos trabalhados') + sw('hideDone', 'Esconder concluídas na lista', 'Elas continuam nos relatórios') + sw('confirm', 'Pedir confirmação nas ações', 'Mostra um aviso antes de salvar, iniciar, aprovar, mudar perfis ou regras. Exclusões sempre pedem confirmação') +
       '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
     if (g) {
       h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
         '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
       var R = A.rules();
       function rsw(k, title, desc) { return '<div class="setting"><div class="tx"><b>' + title + '</b><span>' + desc + '</span></div><label class="switch"><input type="checkbox" data-rule="' + k + '"' + (R[k] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><i></i></label></div>'; }
-      h += '<section class="card"><h3>Regras da empresa</h3>' + rsw('requireAccept', 'Responsável precisa aceitar', 'Quem recebe a tarefa escolhe Aceitar ou Recusar (com motivo) antes de iniciar') +
+      if (A.adv()) h += '<section class="card"><h3>Regras e permissões</h3><p class="sub" style="margin-bottom:6px">Gestor vê tudo. Supervisor vê o departamento dele. Funcionário vê só o que é dele (ou do departamento, se você marcar isso no departamento).</p>' + rsw('empDash', 'Funcionário vê o Dashboard', 'Desligado: a aba Dashboard some para funcionários') + rsw('empReports', 'Funcionário vê Relatórios', 'Mostra só as tarefas que ele pode ver') + rsw('requireAccept', 'Responsável precisa aceitar', 'Quem recebe a tarefa escolhe Aceitar ou Recusar (com motivo) antes de iniciar') +
         rsw('requireApproval', 'Conferência ao concluir', 'Quando um funcionário conclui, a tarefa vai para “Em conferência” e o gestor/supervisor aprova ou devolve') +
         rsw('dateJustify', 'Justificar mudança de prazo', 'Funcionário precisa explicar ao alterar a data ou hora do prazo (fica no histórico)') +
         rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
       h += '<section class="card"><h3>Motivos de pausa</h3><p class="sub" style="margin-bottom:10px">Lista que aparece quando alguém pausa uma tarefa. Os relatórios somam o tempo parado por motivo. Há sempre a opção “Outro motivo” para texto livre.</p><div class="opts">' + (A.pauseReasons().length ? A.pauseReasons().map(function (o, j) { return '<span class="opt">' + esc(o) + '<button data-act="pr-del" data-j="' + j + '" aria-label="Remover ' + esc(o) + '">' + ic('x') + '</button></span>'; }).join('') : '<span class="sub">Nenhum motivo — só “Outro motivo”.</span>') + '</div>' +
         '<form class="add-opt" data-form="pr-add"><input type="text" maxlength="60" placeholder="Novo motivo… ex.: Aguardando peça" aria-label="Novo motivo de pausa"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' +
         (Array.isArray(S.ws.pauseReasons) ? '<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="pr-reset">Restaurar lista padrão</button></div>' : '') + '</section>';
+      h += '<section class="card"><h3>Modo de uso</h3><p class="sub" style="margin-bottom:10px">Escolha como o sistema funciona para você.</p><div class="mode-opt"><button data-act="mode" data-v="comum" aria-pressed="' + !A.adv() + '"><b>Comum</b><span>Uso pessoal ou time pequeno: só tarefas, prazos, pausas e relatórios. Sem departamentos, supervisor, aceite ou conferência.</span></button><button data-act="mode" data-v="avancado" aria-pressed="' + A.adv() + '"><b>Avançado</b><span>Para empresas: departamentos, supervisor, aceite e conferência de tarefas, regras, rotinas, quadro e desempenho por funcionário.</span></button></div></section>';
+      if (A.adv()) h += '<section class="card"><h3>Departamentos</h3>' + A.deptBlock().replace('class="card" style="margin-bottom:18px"', 'style=""') + '</section>';
       h += '<section class="card"><h3>Usuários</h3><div class="users">' + S.members.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'pt-BR'); }).map(function (m) {
         var me = m.uid === S.me.uid;
         return '<div class="user"><span class="av">' + esc((m.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(m.name) + (me ? ' (você)' : '') + '</b><span>' + esc(m.email) + '</span></div>' +
-          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '">' + [['tecnico', 'Funcionário'], ['supervisor', 'Supervisor'], ['gestor', 'Gestor']].map(function (r) { return '<option value="' + r[0] + '"' + (m.role === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
-            (S.departments.length ? '<select data-udept="' + esc(m.uid) + '" style="width:auto" aria-label="Departamento de ' + esc(m.name) + '"><option value="">Sem depto.</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (m.dept === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select>' : '') +
+          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '">' + [['tecnico', 'Funcionário'], ['supervisor', 'Supervisor'], ['gestor', 'Gestor']].filter(function (r) { return r[0] !== 'supervisor' || A.adv() || m.role === 'supervisor'; }).map(function (r) { return '<option value="' + r[0] + '"' + (m.role === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
+            (A.deptsOn() ? '<select data-udept="' + esc(m.uid) + '" style="width:auto" aria-label="Departamento de ' + esc(m.name) + '"><option value="">Sem depto.</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (m.dept === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select>' : '') +
             (S.confirmDel === 'u' + m.uid ? '<button class="btn danger solid sm" data-act="u-del-yes" data-id="' + esc(m.uid) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="u-del" data-id="' + esc(m.uid) + '" aria-label="Remover usuário">' + ic('trash') + '</button>')) + '</div>';
       }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + (i.dept ? ' · ' + esc(A.deptName(i.dept)) : '') + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
     }

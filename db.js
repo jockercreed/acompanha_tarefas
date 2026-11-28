@@ -3,7 +3,7 @@
    - Supabase (Auth + Postgres) quando SUPABASE_CONFIG está preenchido;
    - Demonstração (localStorage) quando não está — serve para testar e mostrar o sistema.
   Interface: init, onAuth, onRecovery, signIn, signUp, signOut, reset, updatePassword, loadProfile,
-             listen, save, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember
+             listen, save, create, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember
 */
 (function () {
   'use strict';
@@ -32,12 +32,12 @@
       return Promise.resolve('p:' + btoa(unescape(encodeURIComponent(s))));
     }
     function users() { return rd('users', {}); }
-    function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); ['teams', 'people', 'departments', 'comments', 'attachments'].forEach(function (k) { d[k] = d[k] || {}; }); return d; }
+    function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); ['teams', 'people', 'departments', 'comments', 'recurring', 'attachments'].forEach(function (k) { d[k] = d[k] || {}; }); return d; }
     function put(wid, d) { wr('ws_' + wid, d); notify(wid); }
     function push(s) {
       var d = wsd(s.wid);
       s.cb.ws(d.ws);
-      ['tasks', 'fields', 'members', 'teams', 'people', 'departments', 'comments'].forEach(function (c) {
+      ['tasks', 'fields', 'members', 'teams', 'people', 'departments', 'comments', 'recurring'].forEach(function (c) {
         if (s.cb[c]) s.cb[c](Object.keys(d[c]).map(function (k) { return d[c][k]; }));
       });
     }
@@ -97,6 +97,7 @@
         return function () { subs = subs.filter(function (x) { return x !== s; }); };
       },
       save: function (wid, coll, obj) { var d = wsd(wid); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(); },
+      create: function (wid, coll, obj) { var d = wsd(wid); if (d[coll][obj.id]) return Promise.resolve(false); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(true); },
       remove: function (wid, coll, id) { var d = wsd(wid); delete d[coll][id]; put(wid, d); return Promise.resolve(); },
       saveWs: function (wid, patch) { var d = wsd(wid); d.ws = Object.assign({}, d.ws, clean(patch)); put(wid, d); return Promise.resolve(); },
       saveMember: function (wid, uid, patch) { var d = wsd(wid); d.members[uid] = Object.assign({}, d.members[uid], clean(patch)); put(wid, d); return Promise.resolve(); },
@@ -143,8 +144,9 @@
   /* ====================== SUPABASE ====================== */
   function supabaseImpl() {
     var V = '2.45.4', sb, active = null, recoveryCb = null;
-    var COLL = { tasks: 1, fields: 1, teams: 1, people: 1, departments: 1, comments: 1 };
-    var OPTIONAL = { departments: 1, comments: 1 }; // tabelas novas: se o banco ainda não foi atualizado, o app segue sem elas
+    var COLL = { tasks: 1, fields: 1, teams: 1, people: 1, departments: 1, comments: 1, recurring: 1 };
+    var OPTIONAL = { departments: 1, comments: 1, recurring: 1 };
+    var warned = {}; // tabelas novas: se o banco ainda não foi atualizado, o app segue sem elas
     function ptMsg(e) {
       var m = ((e && (e.message || e.error_description)) || String(e || '')).toLowerCase();
       if (/invalid login credentials/.test(m)) return 'E-mail ou senha incorretos.';
@@ -220,11 +222,11 @@
           }
           else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid); return r; }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
           else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
-          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) cb[c]([]); return; } if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
+          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
           return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
         }
         function later(c) { clearTimeout(timers[c]); timers[c] = setTimeout(function () { if (!closed) fetchOne(c); }, 120); }
-        var all = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people', 'departments', 'comments'];
+        var all = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people', 'departments', 'comments', 'recurring'];
         all.forEach(fetchOne);
         var ch = sb.channel('ws-' + wid), T = { ws: ['workspaces', 'id=eq.' + wid], members: ['profiles', 'wid=eq.' + wid], invites: ['invites', 'wid=eq.' + wid] };
         all.forEach(function (c) {
@@ -243,6 +245,13 @@
           if (r.data && r.data.length) return;
           return wrap(sb.from(coll).insert({ wid: wid, id: row.id, data: row }));
         }).then(function () { if (active) active.refresh(coll); });
+      },
+      create: function (wid, coll, obj) { // só insere; se já existir (outro aparelho criou antes), não sobrescreve
+        var row = clean(obj);
+        return Promise.resolve(sb.from(coll).insert({ wid: wid, id: row.id, data: row })).then(function (r) {
+          if (r && r.error) { if (r.error.code === '23505' || /duplicate/i.test(r.error.message || '')) return false; throw r.error; }
+          if (active) active.refresh(coll); return true;
+        }).catch(function (e) { if (e && (e.code === '23505' || /duplicate/i.test(e.message || ''))) return false; var err = new Error(ptMsg(e)); err.pt = true; throw err; });
       },
       remove: function (wid, coll, id) { return wrap(sb.from(coll).delete().eq('wid', wid).eq('id', id)).then(function () { if (active) active.refresh(coll); }); },
       saveWs: function (wid, patch) {

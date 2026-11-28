@@ -39,6 +39,8 @@
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
     camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
     building: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/>',
+    board: '<rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="11" rx="1"/><rect x="17" y="3" width="4" height="14" rx="1"/>',
     checklist: '<path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
     up: '<path d="M18 15l-6-6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
@@ -140,7 +142,7 @@
 
   /* ---------- Preferências (por pessoa) ---------- */
   var PK = 'ft_prefs';
-  A.DEFAULT_PREFS = { theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month' };
+  A.DEFAULT_PREFS = { theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
   A.prefs = (function () { try { return Object.assign({}, A.DEFAULT_PREFS, JSON.parse(localStorage.getItem(PK) || '{}')); } catch (e) { return Object.assign({}, A.DEFAULT_PREFS); } })();
   A.savePrefs = function (patch, noSync) {
     Object.assign(A.prefs, patch);

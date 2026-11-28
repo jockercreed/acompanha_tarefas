@@ -23,6 +23,38 @@
     if (S.mDirty && !S.mArmed) { S.mArmed = true; toast('Há alterações não salvas. Toque em Voltar de novo para descartar.', 'warn'); return; }
     closeModal();
   }
+  /* Confirmação antes de qualquer alteração (desligável em Configurações) */
+  function ask(msg, fn, o) {
+    o = o || {};
+    if (A.prefs.confirm === false && !o.force) { fn(); return; }
+    var ov = document.createElement('div'); ov.className = 'cf-ov'; ov.id = 'cf';
+    ov.innerHTML = '<div class="cf-box" role="alertdialog" aria-modal="true"><h3>' + esc(o.title || 'Confirmar ação') + '</h3><p>' + esc(msg) + '</p><div class="foot"><button type="button" class="btn" data-cf="no">Cancelar</button><button type="button" class="btn ' + (o.danger ? 'danger solid' : 'primary') + '" data-cf="yes">' + esc(o.ok || 'Confirmar') + '</button></div></div>';
+    function key(e) { if (e.key === 'Escape') { e.stopPropagation(); close(false); } }
+    function close(go) { ov.remove(); document.removeEventListener('keydown', key, true); if (go) fn(); else if (o.cancel) o.cancel(); }
+    ov.addEventListener('click', function (e) { var b = e.target.closest('[data-cf]'); if (b) close(b.getAttribute('data-cf') === 'yes'); else if (e.target === ov) close(false); });
+    document.addEventListener('keydown', key, true); document.body.appendChild(ov); ov.querySelector('[data-cf=no]').focus();
+  }
+  /* Tela "processando" (ícone do Acompanha se desenhando) e aviso de sucesso */
+  var bz = 0, bzAt = 0, bzT = null, quiet = 0, flashing = false;
+  function busy(d, txt) {
+    var el = $('#loader'); if (!el) return; bz += d;
+    clearTimeout(bzT);
+    if (bz > 0) { if (!flashing) { $('#ld-txt').textContent = txt || 'Processando…'; if (!el.classList.contains('on')) { el.classList.add('on'); bzAt = Date.now(); } } }
+    else { bz = 0; bzT = setTimeout(function () { if (bz === 0 && !flashing) el.classList.remove('on'); }, Math.max(0, 600 - (Date.now() - bzAt))); }
+  }
+  function flash(msg) {
+    var el = $('#loader'); if (!el) return; flashing = true; el.classList.add('good', 'on'); $('#ld-txt').textContent = msg;
+    setTimeout(function () { flashing = false; el.classList.remove('good'); if (bz === 0) el.classList.remove('on'); $('#ld-txt').textContent = 'Processando…'; }, 1500);
+  }
+  ['save', 'create', 'remove', 'saveWs', 'addMember', 'removeInvite', 'setRole', 'removeMember', 'addAtt', 'delAtt', 'signIn', 'signUp', 'reset', 'updatePassword'].forEach(function (k) {
+    var o = DB[k]; if (!o) return;
+    DB[k] = function () {
+      var q = quiet > 0; if (!q) busy(1, k === 'signIn' ? 'Entrando…' : 'Processando…');
+      var done = function () { if (!q) busy(-1); }, r;
+      try { r = o.apply(DB, arguments); } catch (e) { done(); throw e; }
+      return Promise.resolve(r).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
+    };
+  });
   function fail(e) { toast((e && e.message) || 'Algo deu errado.', 'bad'); }
   function hintBtn(id, text) { return '<button type="button" class="info-btn" data-act="hint" aria-label="Ajuda" title="Ajuda">' + ic('info') + '</button>'; }
   function lab(forId, text, hint, req) {
@@ -67,6 +99,7 @@
       tasks: function (v) { S.rawTasks = v; S.ready.tasks = 1; changed(); }, teams: done('teams'), people: done('people'),
       departments: function (v) { S.departments = v; changed(); },
       comments: function (v) { S.comments = v; changed(); },
+      recurring: function (v) { S.recurring = v; changed(); },
       invites: function (v) { S.invites = v; if (shown) render(); },
       fields: function (v) { v.sort(function (a, b) { return (a.order || 0) - (b.order || 0); }); S.fields = v; S.ready.fields = 1; changed(); },
       members: function (v) {
@@ -79,7 +112,7 @@
     });
     started = true;
   }
-  function teardown() { if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.invites = []; S.ws = {}; S.ready = {}; }
+  function teardown() { if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.recurring = []; S.invites = []; S.ws = {}; S.ready = {}; }
 
   var shown = false;
   function changed() {
@@ -89,7 +122,7 @@
       shown = true; $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false;
       seedDefaults(); route(true); checkAlerts(true); return;
     }
-    seedDefaults(); render(); checkAlerts(); refreshDetail();
+    seedDefaults(); render(); checkAlerts(); refreshDetail(); genRoutines();
   }
 
   A.onPrefsSaved = function () {
@@ -114,7 +147,7 @@
     if (mode === 'up') p = DB.signUp({ company: v('a-company'), name: v('a-name'), email: email, pw: pw });
     else if (mode === 'reset') p = Promise.resolve().then(function () { return DB.reset(email); }).then(function () { err.style.color = 'var(--ok)'; err.textContent = 'Pronto! Veja seu e-mail para redefinir a senha.'; });
     else p = DB.signIn(email, pw);
-    Promise.resolve(p).then(function (r) { if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = (e && e.message) || 'Não foi possível entrar.'; })
+    Promise.resolve(p).then(function (r) { if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = (e && e.message) || 'Não foi possível entrar.'; })
       .then(function () { var b = $('#auth-form button[type=submit]'); if (b) { b.disabled = false; b.textContent = old; } });
   }
 
@@ -143,8 +176,9 @@
     }
     var od2 = openDetails();
     if (S.view === 'tarefas') main.innerHTML = A.tasksHtml(t);
-    else if (S.view === 'dashboard') main.innerHTML = A.dashHtml(t);
-    else if (S.view === 'relatorios') main.innerHTML = A.reportHtml(t);
+    else if (S.view === 'dashboard') main.innerHTML = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
+    else if (S.view === 'relatorios') main.innerHTML = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
+    else if (S.view === 'rotinas') main.innerHTML = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
     else if (S.view === 'equipes') main.innerHTML = A.isGestor() ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
     else if (S.view === 'campos') main.innerHTML = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
     else main.innerHTML = A.settingsHtml();
@@ -153,7 +187,7 @@
     var li = $('#install-btn2'); if (li) li.hidden = !S.installEvt;
   }
   function route(full) {
-    var h = (location.hash || '').slice(1), ok = A.navItems().map(function (n) { return n[0]; });
+    var h = (location.hash || '').slice(1), ok = A.navItems().map(function (n) { return n[0]; }); if (A.canView('rotinas')) ok.push('rotinas');
     if (ok.indexOf(h) < 0) h = ok.indexOf(A.prefs.startView) >= 0 ? A.prefs.startView : 'tarefas';
     S.view = h; S.confirmDel = null; render(true); if (full !== 'keep') window.scrollTo(0, 0);
   }
@@ -244,13 +278,13 @@
     modal('<h2>' + (p ? 'Editar pessoa' : 'Nova pessoa') + '</h2><p class="sub">Pessoa sem login: aparece na lista de responsáveis, mas não acessa o sistema. Para quem precisa entrar, use Configurações &gt; Usuários.</p><form id="person-form" data-id="' + (p ? esc(p.id) : '') + '" novalidate style="margin-top:10px"><div class="grid2">' +
       '<div class="fld span2"><label class="lab" for="pp-name">Nome <span class="req">*</span></label><input type="text" id="pp-name" maxlength="60" value="' + esc(p ? p.name : '') + '"></div>' +
       '<div class="fld"><label class="lab" for="pp-job">Função (opcional)</label><input type="text" id="pp-job" maxlength="50" placeholder="Ex.: Técnico de campo" value="' + esc(p ? p.job || '' : '') + '"></div>' +
-      '<div class="fld"><label class="lab" for="pp-phone">Telefone (opcional)</label><input type="text" id="pp-phone" maxlength="30" inputmode="tel" value="' + esc(p ? p.phone || '' : '') + '"></div>' + (S.departments.length ? '<div class="fld span2"><label class="lab" for="pp-dept">Departamento</label><select id="pp-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === (p && p.deptId) ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div>' +
+      '<div class="fld"><label class="lab" for="pp-phone">Telefone (opcional)</label><input type="text" id="pp-phone" maxlength="30" inputmode="tel" value="' + esc(p ? p.phone || '' : '') + '"></div>' + (A.deptsOn() ? '<div class="fld span2"><label class="lab" for="pp-dept">Departamento</label><select id="pp-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === (p && p.deptId) ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div>' +
       '<p class="err" id="pp-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>', 'sm');
   }
   function teamForm(tm) {
     var ids = tm ? tm.memberIds || [] : [], R = A.roster();
     modal('<h2>' + (tm ? 'Editar equipe' : 'Nova equipe') + '</h2><form id="team-form" data-id="' + (tm ? esc(tm.id) : '') + '" novalidate style="margin-top:10px">' +
-      '<div class="fld"><label class="lab" for="tm-name">Nome da equipe <span class="req">*</span></label><input type="text" id="tm-name" maxlength="60" placeholder="Ex.: Equipe Instalação" value="' + esc(tm ? tm.name : '') + '"></div>' + (S.departments.length ? '<div class="fld span2"><label class="lab" for="tm-dept">Departamento</label><select id="tm-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === (tm && tm.deptId) ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + 
+      '<div class="fld"><label class="lab" for="tm-name">Nome da equipe <span class="req">*</span></label><input type="text" id="tm-name" maxlength="60" placeholder="Ex.: Equipe Instalação" value="' + esc(tm ? tm.name : '') + '"></div>' + (A.deptsOn() ? '<div class="fld span2"><label class="lab" for="tm-dept">Departamento</label><select id="tm-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === (tm && tm.deptId) ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + 
       '<div class="lab" style="margin-top:12px">Membros</div>' +
       (R.length ? '<div class="pick">' + R.map(function (r) { return '<label class="pick-i"><input type="checkbox" data-member="' + esc(r.id) + '"' + (ids.indexOf(r.id) >= 0 ? ' checked' : '') + '> <span>' + esc(r.name) + '</span> <em>' + (r.login ? 'com login' : 'sem login') + '</em></label>'; }).join('') + '</div>' : '<p class="sub">Cadastre pessoas primeiro (botão “Nova pessoa”).</p>') +
       '<p class="err" id="tm-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">Salvar equipe</button></div></form>');
@@ -283,16 +317,16 @@
     h += '<div class="fld span2">' + lab('tf-why', 'Por quê (objetivo)', 'A razão da tarefa: o problema que resolve ou o resultado esperado. Aparece nos cartões e nos relatórios.') + '<textarea id="tf-why" rows="2">' + esc(t ? t.why || '' : '') + '</textarea></div>';
     h += '<div class="fld span2">' + lab('tf-how', 'Como (método / passos)', 'Como a tarefa será feita: ferramentas, etapas ou combinados. Ajuda quem for continuar depois.') + '<textarea id="tf-how" rows="2">' + esc(t ? t.how || '' : '') + '</textarea></div>';
     h += '<div class="fld">' + lab('tf-team', 'Equipe', 'Time responsável pela tarefa. Ao escolher uma equipe, a lista de responsáveis mostra só os membros dela. Cadastre equipes na aba Equipes.') + '<select id="tf-team"><option value="">— Sem equipe —</option>' + S.teams.filter(function (x) { return A.isGestor() || x.id === teamId || (A.isSup() && A.myDept() && x.deptId === A.myDept()) || (x.memberIds || []).indexOf(S.me.uid) >= 0; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === teamId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + (t && teamId && !byTeam(teamId) ? '<option value="' + esc(teamId) + '" selected>' + esc(t.teamName) + '</option>' : '') + '</select></div>';
-    if (A.isGestor() && S.departments.length) {
+    if (A.isGestor() && A.deptsOn()) {
       var dsel = t ? t.deptId || '' : '';
       h += '<div class="fld span2">' + lab('tf-dept', 'Departamento', 'Setor ao qual a tarefa pertence. Quem é supervisor desse departamento acompanha a tarefa. Pode ficar vazio.') + '<select id="tf-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === dsel ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>';
     }
     h += '<div class="fld">' + lab('tf-owner', 'Responsável', 'Pessoa que vai executar. Pode ser alguém com login ou uma pessoa cadastrada sem login (aba Equipes).') + '<select id="tf-owner">' + ownerOptions(teamId, owner, t && t.assignedName) + '</select></div>';
     h += '<div class="fld">' + lab('tf-date', 'Data de início', 'Dia em que a atividade começa. Os relatórios usam esta data para agrupar por dia e mês.', true) + '<input type="date" id="tf-date" value="' + date + '"></div>';
-    h += '<div class="fld">' + lab('tf-ps', 'Início previsto', 'Horário em que deveria começar. Se passar disso sem iniciar, a tarefa aparece como “início atrasado”.') + '<input type="time" id="tf-ps" value="' + esc(t ? t.pStart || '' : '') + '"></div>';
+    h += '<div class="fld">' + lab('tf-ps', 'Início previsto', 'Horário em que deveria começar. Se passar disso sem iniciar, a tarefa aparece como “início atrasado”.', !edit) + '<input type="time" id="tf-ps" value="' + esc(t ? t.pStart || '' : '') + '"></div>';
     var dEnd = t && edit && t.dateEnd ? t.dateEnd : date;
-    h += '<div class="fld">' + lab('tf-de', 'Data do prazo', 'Dia em que a tarefa precisa estar pronta. Se a tarefa termina no mesmo dia em que começa, deixe igual à data de início. Se não colocar horário, o prazo vai até o fim desse dia.') + '<input type="date" id="tf-de" value="' + dEnd + '" min="' + date + '" data-auto="' + (dEnd === date ? '1' : '0') + '"></div>';
-    h += '<div class="fld">' + lab('tf-pe', 'Término previsto (hora)', 'Horário limite no dia do prazo. Depois dele, a tarefa entra em “fora do prazo” e avisa no sino.') + '<input type="time" id="tf-pe" value="' + esc(t ? t.pEnd || '' : '') + '"></div>';
+    h += '<div class="fld">' + lab('tf-de', 'Data do prazo', 'Dia em que a tarefa precisa estar pronta. Se a tarefa termina no mesmo dia em que começa, deixe igual à data de início.', !edit) + '<input type="date" id="tf-de" value="' + dEnd + '" min="' + date + '" data-auto="' + (dEnd === date ? '1' : '0') + '"></div>';
+    h += '<div class="fld">' + lab('tf-pe', 'Término previsto (hora)', 'Horário limite no dia do prazo. Depois dele, a tarefa entra em “fora do prazo” e avisa no sino.', !edit) + '<input type="time" id="tf-pe" value="' + esc(t ? t.pEnd || '' : '') + '"></div>';
     if (edit && !A.canManage(t) && A.rules().dateJustify) h += '<div class="fld span2" id="tf-just-row" hidden><label class="lab" for="tf-just">Justificativa da mudança de prazo <span class="req">*</span></label><input type="text" id="tf-just" maxlength="140" placeholder="Por que o prazo mudou?"></div>';
     S.fields.forEach(function (f) { h += cfInput(f, t).replace('<div class="fld">', '<div class="fld' + (f.type === 'text' ? ' span2' : '') + '">'); });
     h += '</div><p class="err" id="tf-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">' + (edit ? 'Salvar' : 'Criar tarefa') + '</button></div></form>';
@@ -304,6 +338,11 @@
     if (!title) { err.textContent = 'Dê um título para a tarefa.'; $('#tf-title').focus(); return; }
     if (!date) { err.textContent = 'Escolha a data.'; return; }
     if (de < date) { err.textContent = 'A data do prazo não pode ser antes da data de início.'; $('#tf-de').focus(); return; }
+    if (mode !== 'edit') {
+      if (!ps) { err.textContent = 'Informe o início previsto (hora).'; $('#tf-ps').focus(); return; }
+      if (!$('#tf-de').value) { err.textContent = 'Informe a data do prazo.'; $('#tf-de').focus(); return; }
+      if (!pe) { err.textContent = 'Informe o término previsto (hora).'; $('#tf-pe').focus(); return; }
+    }
     if (de === date && ps && pe && pe <= ps) { err.textContent = 'O término previsto precisa ser depois do início previsto.'; return; }
     var cf = {}, newOpts = [];
     for (var i = 0; i < S.fields.length; i++) {
@@ -326,6 +365,7 @@
     var deptId = $('#tf-dept') ? $('#tf-dept').value : A.isSup() ? A.myDept() : oldT ? oldT.deptId || '' : A.myDept();
     var base = { title: title, why: $('#tf-why').value.trim(), how: $('#tf-how').value.trim(), assignedTo: ownerId, assignedName: om ? om.name : (oldT && oldT.assignedTo === ownerId ? oldT.assignedName : ''), teamId: teamId, teamName: tm ? tm.name : (oldT && oldT.teamId === teamId ? oldT.teamName || '' : ''), deptId: deptId, deptName: A.deptName(deptId) || (oldT && oldT.deptId === deptId ? oldT.deptName || '' : ''), date: date, dateEnd: de === date ? '' : de, pStart: ps, pEnd: pe, cf: cf };
     function acceptFor(prevOwner) { return ownerId && ownerId !== S.me.uid && A.rules().requireAccept ? (prevOwner === ownerId && oldT && oldT.accept ? oldT.accept : 'pending') : ''; }
+    ask(id ? 'Salvar as alterações de “' + title + '”?' : 'Criar a tarefa “' + title + '”?', function () {
     if (id) {
       var t = byId(id); if (!t) { closeModal(); return; }
       var ch = [];
@@ -341,7 +381,8 @@
       var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acceptFor(''), log: [], checklist: [] }, base);
       A.logT(nt, 'criou a tarefa', base.assignedName ? 'responsável: ' + base.assignedName : ''); saveTask(nt); toast('Tarefa criada');
     }
-    closeModal();
+      closeModal();
+    }, { title: id ? 'Salvar alterações' : 'Criar tarefa', ok: id ? 'Salvar' : 'Criar' });
   }
 
   /* ---------- Formulário de campo ---------- */
@@ -362,7 +403,7 @@
     var opts = type === 'list' ? $('#ff-opts').value.split('\n').map(function (s) { return s.trim(); }).filter(function (s, i, a) { return s && a.indexOf(s) === i; }) : [];
     var f = id ? fById(id) : { id: A.newId(), order: S.fields.length };
     Object.assign(f, { name: name, type: type, options: opts, required: $('#ff-req').checked, hint: $('#ff-hint').value.trim() });
-    saveField(f); closeModal(); toast('Campo salvo');
+    ask('Salvar o campo “' + name + '”?', function () { saveField(f); closeModal(); toast('Campo salvo'); }, { title: 'Salvar campo', ok: 'Salvar' });
   }
   function moveField(id, dir) {
     var i = S.fields.map(function (f) { return f.id; }).indexOf(id), j = i + dir;
@@ -377,8 +418,66 @@
     var inv = DB.mode === 'supabase';
     modal('<h2>' + (inv ? 'Convidar usuário' : 'Cadastrar usuário') + '</h2><p class="sub">' + (inv ? 'A pessoa abre o site, toca em “Criar conta”, usa este e-mail e escolhe a própria senha. Ela entra na sua empresa automaticamente.' : 'A pessoa entra com este e-mail e senha.') + '</p><form id="user-form" novalidate style="margin-top:10px"><div class="grid2"><div class="fld span2"><label class="lab" for="u-name">Nome</label><input type="text" id="u-name" autocomplete="off"></div>' +
       '<div class="fld span2"><label class="lab" for="u-email">E-mail</label><input type="email" id="u-email" autocomplete="off"></div>' + (inv ? '' : '<div class="fld"><label class="lab" for="u-pw">Senha inicial</label><input type="text" id="u-pw" autocomplete="off" placeholder="Mín. 6 caracteres"></div>') +
-      '<div class="fld' + (inv ? ' span2' : '') + '"><label class="lab" for="u-role">Perfil</label><select id="u-role"><option value="tecnico">Funcionário</option><option value="supervisor">Supervisor</option><option value="gestor">Gestor</option></select></div>' + (S.departments.length ? '<div class="fld span2"><label class="lab" for="u-dept">Departamento</label><select id="u-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === '' ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div><p class="err" id="u-err" role="alert"></p>' +
+      '<div class="fld' + (inv ? ' span2' : '') + '"><label class="lab" for="u-role">Perfil</label><select id="u-role"><option value="tecnico">Funcionário</option>' + (A.adv() ? '<option value="supervisor">Supervisor</option>' : '') + '<option value="gestor">Gestor</option></select></div>' + (A.deptsOn() ? '<div class="fld span2"><label class="lab" for="u-dept">Departamento</label><select id="u-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === '' ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div><p class="err" id="u-err" role="alert"></p>' +
       '<div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">' + (inv ? 'Convidar' : 'Cadastrar') + '</button></div></form>', 'sm');
+  }
+
+  /* ================= Rotinas (tarefas recorrentes) ================= */
+  function routineForm(r) {
+    var teamId = r ? r.teamId || '' : '', fr = r ? r.freq : 'weekly', days = r && r.days ? r.days : [1];
+    var deptSelH = A.isGestor() && A.deptsOn() ? '<div class="fld span2"><label class="lab" for="rt-dept">Departamento</label><select id="rt-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (r && r.deptId === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>' : '';
+    modal('<h2>' + (r ? 'Editar rotina' : 'Nova rotina') + '</h2><form id="routine-form" data-id="' + (r ? esc(r.id) : '') + '" novalidate style="margin-top:10px"><div class="grid2">' +
+      '<div class="fld span2"><label class="lab" for="rt-title">O quê (título) <span class="req">*</span></label><input type="text" id="rt-title" maxlength="140" value="' + esc(r ? r.title : '') + '"></div>' +
+      '<div class="fld span2"><label class="lab" for="rt-why">Por quê</label><textarea id="rt-why" rows="2">' + esc(r ? r.why || '' : '') + '</textarea></div>' +
+      '<div class="fld span2"><label class="lab" for="rt-how">Como</label><textarea id="rt-how" rows="2">' + esc(r ? r.how || '' : '') + '</textarea></div>' +
+      '<div class="fld span2"><label class="lab" for="rt-check">Checklist (um item por linha)</label><textarea id="rt-check" rows="3" placeholder="Conferir energia&#10;Limpar conectores">' + esc(r ? (r.checklist || []).join('\n') : '') + '</textarea></div>' +
+      deptSelH +
+      '<div class="fld"><label class="lab" for="rt-team">Equipe</label><select id="rt-team"><option value="">— Sem equipe —</option>' + S.teams.filter(function (x) { return A.isGestor() || (A.isSup() && A.myDept() && x.deptId === A.myDept()) || x.id === teamId; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === teamId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label class="lab" for="rt-owner">Responsável</label><select id="rt-owner">' + ownerOptions(teamId, r ? r.assignedTo : '', r && r.assignedName) + '</select></div>' +
+      '<div class="fld"><label class="lab" for="rt-ps">Início previsto</label><input type="time" id="rt-ps" value="' + esc(r ? r.pStart || '' : '') + '"></div>' +
+      '<div class="fld"><label class="lab" for="rt-pe">Término previsto (hora)</label><input type="time" id="rt-pe" value="' + esc(r ? r.pEnd || '' : '') + '"></div>' +
+      '<div class="fld span2"><label class="lab" for="rt-freq">Repetir</label><select id="rt-freq">' + [['daily', 'Todo dia'], ['weekdays', 'Segunda a sexta'], ['weekly', 'Em dias da semana'], ['monthly', 'Uma vez por mês']].map(function (o) { return '<option value="' + o[0] + '"' + (fr === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld span2" id="rt-weekly"' + (fr === 'weekly' ? '' : ' hidden') + '><span class="lab">Dias</span><div class="pick" style="display:flex;flex-wrap:wrap;gap:6px">' + ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(function (n, i) { return '<label class="pick-i"><input type="checkbox" data-wd="' + i + '"' + (days.indexOf(i) >= 0 ? ' checked' : '') + '> <span>' + n + '</span></label>'; }).join('') + '</div></div>' +
+      '<div class="fld span2" id="rt-monthly"' + (fr === 'monthly' ? '' : ' hidden') + '><label class="lab" for="rt-dom">Dia do mês</label><input type="number" id="rt-dom" min="1" max="31" value="' + (r && r.dom ? r.dom : 1) + '"></div>' +
+      '</div><p class="err" id="rt-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">Salvar rotina</button></div></form>');
+  }
+  function submitRoutine(form) {
+    var err = $('#rt-err'), id = form.getAttribute('data-id'), title = $('#rt-title').value.trim(), freq = $('#rt-freq').value;
+    if (!title) { err.textContent = 'Dê um título à rotina.'; return; }
+    var days = A.$$('[data-wd]:checked').map(function (c) { return +c.getAttribute('data-wd'); });
+    if (freq === 'weekly' && !days.length) { err.textContent = 'Escolha ao menos um dia da semana.'; return; }
+    var ps = $('#rt-ps').value, pe = $('#rt-pe').value; if (ps && pe && pe <= ps) { err.textContent = 'O término precisa ser depois do início.'; return; }
+    var ownerId = $('#rt-owner').value, om = A.roster().filter(function (x) { return x.id === ownerId; })[0], teamId = $('#rt-team').value, tm = byTeam(teamId);
+    var deptId = $('#rt-dept') ? $('#rt-dept').value : A.isSup() ? A.myDept() : '';
+    var r = id ? S.recurring.filter(function (x) { return x.id === id; })[0] : { id: A.newId(), active: true, createdBy: S.me.uid };
+    if (!r) return closeModal();
+    Object.assign(r, { title: title, why: $('#rt-why').value.trim(), how: $('#rt-how').value.trim(), checklist: $('#rt-check').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 30),
+      assignedTo: ownerId, assignedName: om ? om.name : '', teamId: teamId, teamName: tm ? tm.name : '', deptId: deptId, deptName: A.deptName(deptId), pStart: ps, pEnd: pe, freq: freq, days: freq === 'weekly' ? days : [], dom: Math.min(31, Math.max(1, +$('#rt-dom').value || 1)) });
+    ask('Salvar a rotina “' + title + '”?', function () { DB.save(S.wid, 'recurring', r).then(function () { toast('Rotina salva'); genRoutines(); }).catch(fail); closeModal(); }, { title: 'Salvar rotina', ok: 'Salvar' });
+  }
+  function routineDue(r, day) {
+    var p = day.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), wd = d.getDay();
+    if (r.freq === 'daily') return true;
+    if (r.freq === 'weekdays') return wd >= 1 && wd <= 5;
+    if (r.freq === 'weekly') return (r.days || []).indexOf(wd) >= 0;
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return d.getDate() === Math.min(r.dom || 1, last);
+  }
+  var genBusy = false;
+  function genRoutines() {
+    if (genBusy || !A.adv() || !S.me || !(A.isGestor() || A.isSup()) || !S.ready.tasks || !S.recurring.length) return;
+    var td = A.today(), todo = S.recurring.filter(function (r) { return r.active !== false && r.lastGen !== td && routineDue(r, td) && (A.isGestor() || (r.deptId && r.deptId === A.myDept())); });
+    if (!todo.length) return;
+    genBusy = true; quiet++;
+    todo.reduce(function (p, r) {
+      return p.then(function () {
+        var t = { id: 'r' + r.id + '-' + td, title: r.title, why: r.why || '', how: r.how || '', assignedTo: r.assignedTo || '', assignedName: r.assignedName || '', teamId: r.teamId || '', teamName: r.teamName || '', deptId: r.deptId || '', deptName: r.deptName || '',
+          date: td, dateEnd: '', pStart: r.pStart || '', pEnd: r.pEnd || '', cf: {}, status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, routineId: r.id,
+          accept: r.assignedTo && r.assignedTo !== S.me.uid && A.rules().requireAccept ? 'pending' : '', log: [], checklist: (r.checklist || []).map(function (x) { return { id: A.newId(), text: x, done: false }; }) };
+        A.logT(t, 'criada pela rotina', A.freqText(r));
+        return DB.create(S.wid, 'tasks', t).then(function () { r.lastGen = td; return DB.save(S.wid, 'recurring', r); });
+      });
+    }, Promise.resolve()).catch(function () { }).then(function () { genBusy = false; quiet = Math.max(0, quiet - 1); });
   }
 
   /* ================= Exemplos ================= */
@@ -426,6 +525,13 @@
     add(0, 'Manutenção preventiva – Torre Norte', 'Rotina mensal.', 'Checklist padrão da torre.', hm(n + 60 * min), hm(n + 180 * min), 'todo', { type: 'Manutenção', prio: 'Baixa' });
     add(0, 'Instalação de fibra – Rua do Sol, 12', 'Cliente residencial.', 'Instalação padrão.', hm(n - 300 * min), hm(n - 240 * min), 'done', { type: 'Instalação', work: 95, prio: 'Normal', result: 'Concluída com um pouco de atraso.' });
     toast('Exemplos carregados');
+  }
+
+  function setMode(m) {
+    var raw = Object.assign({}, S.ws.rules || {}), r = Object.assign({}, raw);
+    if (m === 'comum') { r.prev = { requireApproval: A.rules().requireApproval, requireAccept: A.rules().requireAccept, dateJustify: A.rules().dateJustify }; r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.mode = 'comum'; }
+    else { var pv = raw.prev || {}; r.requireApproval = pv.requireApproval !== undefined ? pv.requireApproval : true; r.requireAccept = pv.requireAccept !== undefined ? pv.requireAccept : true; r.dateJustify = pv.dateJustify !== undefined ? pv.dateJustify : true; r.mode = 'avancado'; }
+    DB.saveWs(S.wid, { rules: r }).then(function () { toast('Modo ' + (m === 'comum' ? 'Comum' : 'Avançado') + ' ativado'); gotoView('tarefas'); }).catch(fail);
   }
 
   /* ================= Detalhes: checklist, fotos, comentários ================= */
@@ -522,42 +628,52 @@
         setTimeout(function () { var c = $('#t-' + id); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); setTimeout(function () { S.focus = null; render(); }, 3500); break;
       case 'goto-settings': setNotif(false); gotoView('config'); break;
       case 'install': if (S.installEvt) { S.installEvt.prompt(); S.installEvt = null; render(); } break;
-      case 'logout': DB.signOut(); break;
+      case 'logout': ask('Deseja sair da sua conta?', function () { DB.signOut(); }, { title: 'Sair', ok: 'Sair' }); break;
       case 'new': if (A.canCreate()) taskForm(null, 'new'); break;
       case 'edit': if (t) taskForm(t, 'edit'); break;
       case 'dup': if (t && A.canCreate()) taskForm(t, 'dup'); break;
-      case 'start': if (t) doStart(t); break;
-      case 'resume': if (t) doResume(t); break;
+      case 'start': if (t) ask('Iniciar “' + t.title + '”?\nO cronômetro começa agora.', function () { doStart(t); }, { title: 'Iniciar tarefa', ok: 'Iniciar' }); break;
+      case 'resume': if (t) ask('Retomar “' + t.title + '”?\nO tempo de pausa termina agora.', function () { doResume(t); }, { title: 'Retomar tarefa', ok: 'Retomar' }); break;
       case 'pause': if (t) pauseModal(t); break;
       case 'finish': if (t) finishModal(t); break;
-      case 'reopen': if (t && A.canManage(t)) { var tt = now(); t.doneAt = null; delete t.approvedBy; t.status = 'paused'; t.segs.push({ k: 'p', s: tt, e: null, r: 'Reaberta' }); A.logT(t, 'reabriu a tarefa'); saveTask(t); } break;
-      case 'accept': if (t) { t.accept = 'accepted'; t.refuseReason = ''; A.logT(t, 'aceitou a tarefa'); saveTask(t); toast('Tarefa aceita'); } break;
+      case 'reopen': if (t && A.canManage(t)) ask('Reabrir “' + t.title + '”?\nEla volta como pausada.', function () { var tt = now(); t.doneAt = null; delete t.approvedBy; t.status = 'paused'; t.segs.push({ k: 'p', s: tt, e: null, r: 'Reaberta' }); A.logT(t, 'reabriu a tarefa'); saveTask(t); }, { title: 'Reabrir tarefa', ok: 'Reabrir' }); break;
+      case 'accept': if (t) ask('Aceitar “' + t.title + '”?\nDepois disso você poderá iniciá-la.', function () { t.accept = 'accepted'; t.refuseReason = ''; A.logT(t, 'aceitou a tarefa'); saveTask(t); toast('Tarefa aceita'); }, { title: 'Aceitar tarefa', ok: 'Aceitar' }); break;
       case 'refuse': if (t) noteModal('refuse', t); break;
       case 'return': if (t) noteModal('return', t); break;
-      case 'approve': if (t && A.canManage(t)) { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); } break;
+      case 'approve': if (t && A.canManage(t)) ask('Aprovar “' + t.title + '”?\nEla passa para Concluída.', function () { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); }, { title: 'Aprovar tarefa', ok: 'Aprovar' }); break;
       case 'detail': if (t) openDetail(t); break;
       case 'ck-del': { var dt = byId(S.detail); if (dt) { dt.checklist = (dt.checklist || []).filter(function (x) { return x.id !== el.getAttribute('data-i'); }); saveTask(dt); } break; }
       case 'cm-del': DB.remove(S.wid, 'comments', id).catch(fail); break;
       case 'att-open': { var ob = $('#d-att-grid'); el.classList.add('busy'); Promise.resolve(DB.getAtt(S.wid, id)).then(function (src) { el.classList.remove('busy'); if (src) lightbox(src); }).catch(fail); break; }
       case 'att-del': { var at = byId(S.detail); Promise.resolve(DB.delAtt(S.wid, id)).then(function () { if (at) loadAtt(at); toast('Foto apagada'); }).catch(fail); break; }
-      case 'dp-edit': { var dd = S.departments.filter(function (x) { return x.id === id; })[0]; if (dd) modal('<h2>Renomear departamento</h2><form id="dept-form" data-id="' + esc(dd.id) + '" novalidate style="margin-top:10px"><div class="fld"><label class="lab" for="dp-name">Nome</label><input type="text" id="dp-name" maxlength="50" value="' + esc(dd.name) + '"></div><p class="err" id="dp-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>', 'sm'); break; }
+      case 'dp-edit': { var dd = S.departments.filter(function (x) { return x.id === id; })[0]; if (dd) modal('<h2>Editar departamento</h2><form id="dept-form" data-id="' + esc(dd.id) + '" novalidate style="margin-top:10px"><div class="fld"><label class="lab" for="dp-name">Nome</label><input type="text" id="dp-name" maxlength="50" value="' + esc(dd.name) + '"></div>' +
+        '<div class="fld" style="margin-top:12px"><span class="lab">O que cada um vê</span><label class="pick-i"><input type="checkbox" id="dp-share"' + (dd.share ? ' checked' : '') + '> <span>Todos os funcionários do departamento veem as tarefas dele</span></label><p class="sub">Desmarcado: cada funcionário vê só o que criou ou recebeu. O supervisor sempre vê o departamento inteiro e o gestor vê tudo.</p></div>' +
+        '<p class="err" id="dp-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>', 'sm'); break; }
       case 'dp-del': S.confirmDel = 'd' + id; render(); break;
       case 'dp-del-yes': S.confirmDel = null; DB.remove(S.wid, 'departments', id).then(function () { toast('Departamento excluído (as tarefas mantêm o nome)'); }).catch(fail); break;
-      case 'pr-del': { var rl = A.pauseReasons().slice(); rl.splice(+el.getAttribute('data-j'), 1); DB.saveWs(S.wid, { pauseReasons: rl }).catch(fail); break; }
-      case 'pr-reset': DB.saveWs(S.wid, { pauseReasons: null }).then(function () { toast('Lista padrão restaurada'); }).catch(fail); break;
+      case 'pr-del': { var rl = A.pauseReasons().slice(), rj = +el.getAttribute('data-j'), rn = rl[rj]; rl.splice(rj, 1); ask('Remover o motivo “' + rn + '”?', function () { DB.saveWs(S.wid, { pauseReasons: rl }).catch(fail); }, { title: 'Remover motivo', ok: 'Remover', danger: true }); break; }
+      case 'pr-reset': ask('Voltar para a lista padrão de motivos de pausa?\nOs motivos que você criou serão perdidos.', function () { DB.saveWs(S.wid, { pauseReasons: null }).then(function () { toast('Lista padrão restaurada'); }).catch(fail); }, { title: 'Restaurar lista', ok: 'Restaurar' }); break;
       case 'del': S.confirmDel = id; render(); break;
       case 'del-no': S.confirmDel = null; render(); break;
       case 'del-yes': S.confirmDel = null; DB.remove(S.wid, 'tasks', id).then(function () { toast('Tarefa excluída'); }).catch(fail); break;
+      case 'mode': { var mv = el.getAttribute('data-v'); if ((mv === 'comum') === !A.adv()) break;
+        ask(mv === 'comum' ? 'Mudar para o modo Comum?\nDepartamentos, supervisor, aceite, conferência, rotinas e quadro ficam ocultos (os dados são mantidos).' : 'Mudar para o modo Avançado?\nDepartamentos, supervisor, aceite, conferência, rotinas e quadro voltam a aparecer.', function () { setMode(mv); }, { title: 'Mudar modo de uso', ok: 'Mudar' }); break; }
+      case 'lay': A.savePrefs({ layout: el.getAttribute('data-v') }); render(true); break;
+      case 'r-new': routineForm(null); break;
+      case 'r-edit': routineForm(S.recurring.filter(function (x) { return x.id === id; })[0]); break;
+      case 'r-toggle': { var rr = S.recurring.filter(function (x) { return x.id === id; })[0]; if (rr) ask((rr.active === false ? 'Reativar' : 'Pausar') + ' a rotina “' + rr.title + '”?', function () { rr.active = rr.active === false; DB.save(S.wid, 'recurring', rr).catch(fail); }, { title: rr.active === false ? 'Reativar rotina' : 'Pausar rotina' }); break; }
+      case 'r-del': S.confirmDel = 'r' + id; render(); break;
+      case 'r-del-yes': S.confirmDel = null; DB.remove(S.wid, 'recurring', id).then(function () { toast('Rotina excluída (as tarefas já criadas ficam)'); }).catch(fail); break;
       case 't-status': S.f.status = el.getAttribute('data-s'); render(); break;
       case 't-per': S.f.period = el.getAttribute('data-p'); render(true); break;
       case 'd-per': S.dash.period = el.getAttribute('data-p'); render(true); break;
       case 'xlsx': toast('Arquivo gerado: ' + A.exportXlsx(A.repTasks(), S.fields, S.rep.group, S.ws.name)); break;
       case 'xlsx-all': toast('Arquivo gerado: ' + A.exportXlsx(S.tasks, S.fields, 'owner', S.ws.name)); break;
       case 'csv': A.exportCsv(A.repTasks(), S.fields); break;
-      case 'seed': seedExamples(); break;
+      case 'seed': ask('Criar tarefas de exemplo para conhecer o sistema?', function () { seedExamples(); }, { title: 'Carregar exemplos', ok: 'Carregar' }); break;
       case 'pref': A.savePrefs((function () { var o = {}; o[el.getAttribute('data-k')] = el.getAttribute('data-v'); return o; })()); render(); break;
-      case 'ws-save': DB.saveWs(S.wid, { name: ($('#ws-name').value || '').trim() || S.ws.name }).then(function () { toast('Nome salvo'); }).catch(fail); break;
-      case 'ws-logo-del': DB.saveWs(S.wid, { logo: '' }).catch(fail); break;
+      case 'ws-save': { var wn = ($('#ws-name').value || '').trim() || S.ws.name; ask('Salvar o nome “' + wn + '”?', function () { DB.saveWs(S.wid, { name: wn }).then(function () { toast('Nome salvo'); }).catch(fail); }, { title: 'Salvar nome', ok: 'Salvar' }); break; }
+      case 'ws-logo-del': ask('Remover a logo da empresa?', function () { DB.saveWs(S.wid, { logo: '' }).catch(fail); }, { title: 'Remover logo', ok: 'Remover', danger: true }); break;
       case 'p-new': personForm(null); break;
       case 'p-edit': personForm(byPerson(id)); break;
       case 'p-del': S.confirmDel = 'p' + id; render(); break;
@@ -593,25 +709,26 @@
       if (A.roster().some(function (r) { return r.id !== pid && r.name.toLowerCase() === pn.toLowerCase(); })) { pe2.textContent = 'Já existe alguém com esse nome.'; return; }
       var pp = pid ? byPerson(pid) : { id: A.newId() };
       Object.assign(pp, { name: pn, job: $('#pp-job').value.trim(), phone: $('#pp-phone').value.trim(), deptId: $('#pp-dept') ? $('#pp-dept').value : (pp.deptId || '') });
-      DB.save(S.wid, 'people', pp).then(function () { if (pid) renameInTasks('person', pid, pn); toast('Pessoa salva'); }).catch(fail); closeModal();
+      ask('Salvar a pessoa “' + pn + '”?', function () { DB.save(S.wid, 'people', pp).then(function () { if (pid) renameInTasks('person', pid, pn); toast('Pessoa salva'); }).catch(fail); closeModal(); }, { title: 'Salvar pessoa', ok: 'Salvar' });
     } else if (id === 'team-form') {
       var tid = f.getAttribute('data-id'), tn = $('#tm-name').value.trim(), te = $('#tm-err');
       if (!tn) { te.textContent = 'Dê um nome à equipe.'; return; }
       if (S.teams.some(function (x) { return x.id !== tid && x.name.toLowerCase() === tn.toLowerCase(); })) { te.textContent = 'Já existe uma equipe com esse nome.'; return; }
       var tt = tid ? byTeam(tid) : { id: A.newId() };
       tt.name = tn; tt.deptId = $('#tm-dept') ? $('#tm-dept').value : (tt.deptId || ''); tt.memberIds = A.$$('[data-member]:checked').map(function (c) { return c.getAttribute('data-member'); });
-      DB.save(S.wid, 'teams', tt).then(function () { if (tid) renameInTasks('team', tid, tn); toast('Equipe salva'); }).catch(fail); closeModal();
+      ask('Salvar a equipe “' + tn + '”?', function () { DB.save(S.wid, 'teams', tt).then(function () { if (tid) renameInTasks('team', tid, tn); toast('Equipe salva'); }).catch(fail); closeModal(); }, { title: 'Salvar equipe', ok: 'Salvar' });
     }
+    else if (id === 'routine-form') submitRoutine(f);
     else if (id === 'dp-add') {
       var di = f.querySelector('input'), dv = di.value.trim();
-      if (dv && !S.departments.some(function (x) { return x.name.toLowerCase() === dv.toLowerCase(); })) DB.save(S.wid, 'departments', { id: A.newId(), name: dv }).then(function () { toast('Departamento criado'); }).catch(fail);
+      if (dv && !S.departments.some(function (x) { return x.name.toLowerCase() === dv.toLowerCase(); })) (function () { var nd = { id: A.newId(), name: dv, share: false }; S.departments = S.departments.concat([nd]); render(); DB.save(S.wid, 'departments', nd).then(function () { toast('Departamento criado'); }).catch(fail); })();
       else if (dv) toast('Já existe esse departamento.', 'warn');
       di.value = '';
     } else if (id === 'dept-form') {
       var did = f.getAttribute('data-id'), dn = $('#dp-name').value.trim(), dd2 = S.departments.filter(function (x) { return x.id === did; })[0];
       if (!dn) { $('#dp-err').textContent = 'Informe o nome.'; return; }
       if (S.departments.some(function (x) { return x.id !== did && x.name.toLowerCase() === dn.toLowerCase(); })) { $('#dp-err').textContent = 'Já existe esse departamento.'; return; }
-      if (dd2) { dd2.name = dn; DB.save(S.wid, 'departments', dd2).then(function () { renameInTasks('dept', did, dn); toast('Departamento salvo'); }).catch(fail); } closeModal();
+      ask('Salvar o departamento “' + dn + '”?', function () {       if (dd2) { dd2.name = dn; dd2.share = !!$('#dp-share').checked; DB.save(S.wid, 'departments', dd2).then(function () { renameInTasks('dept', did, dn); toast('Departamento salvo'); }).catch(fail); } closeModal(); }, { title: 'Salvar departamento', ok: 'Salvar' });
     } else if (id === 'ck-add') {
       var ci = f.querySelector('input'), cv = ci.value.trim(), ct = byId(f.getAttribute('data-id'));
       if (cv && ct) { ct.checklist = (ct.checklist || []).concat([{ id: A.newId(), text: cv, done: false }]); saveTask(ct); }
@@ -640,8 +757,8 @@
       DB.updatePassword($('#rc-pw').value).then(function () { closeModal(); toast('Senha atualizada'); }).catch(function (x) { $('#rc-err').textContent = x.message; });
     } else if (id === 'user-form') {
       var err = $('#u-err'); err.textContent = '';
-      DB.addMember(S.wid, { name: $('#u-name').value, email: $('#u-email').value, pw: $('#u-pw') ? $('#u-pw').value : '', role: $('#u-role').value, dept: $('#u-dept') ? $('#u-dept').value : '' })
-        .then(function () { closeModal(); toast(DB.mode === 'supabase' ? 'Convite criado. Avise a pessoa para criar a conta com esse e-mail.' : 'Usuário cadastrado. Passe o e-mail e a senha para a pessoa.'); }).catch(function (x) { err.textContent = x.message; });
+      ask((DB.mode === 'supabase' ? 'Convidar ' : 'Cadastrar ') + ($('#u-name').value || 'esta pessoa') + '?', function () { DB.addMember(S.wid, { name: $('#u-name').value, email: $('#u-email').value, pw: $('#u-pw') ? $('#u-pw').value : '', role: $('#u-role').value, dept: $('#u-dept') ? $('#u-dept').value : '' })
+        .then(function () { closeModal(); toast(DB.mode === 'supabase' ? 'Convite criado. Avise a pessoa para criar a conta com esse e-mail.' : 'Usuário cadastrado. Passe o e-mail e a senha para a pessoa.'); }).catch(function (x) { err.textContent = x.message; }); }, { title: 'Novo usuário', ok: 'Confirmar' });
     } else if (id === 'pr-add') {
       var pi = f.querySelector('input'), pv = pi.value.trim(), cur = A.pauseReasons();
       if (pv && cur.map(function (x) { return x.toLowerCase(); }).indexOf(pv.toLowerCase()) < 0) DB.saveWs(S.wid, { pauseReasons: cur.concat([pv]) }).then(function () { toast('Motivo adicionado'); }).catch(fail);
@@ -664,11 +781,13 @@
     if (['tf-date', 'tf-de', 'tf-ps', 'tf-pe'].indexOf(el.id) >= 0) { var jr = $('#tf-just-row'), fm = $('#task-form'); if (jr && fm) jr.hidden = fm.getAttribute('data-orig') === [$('#tf-date').value, $('#tf-de').value || $('#tf-date').value, $('#tf-ps').value, $('#tf-pe').value].join('|'); }
     if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); } } }
     if (el.id === 'att-file' && el.files.length) { var at2 = byId(S.detail); if (at2) addPhotos(at2, el.files); el.value = ''; }
-    if (el.hasAttribute('data-rule')) { var ru = {}; ru[el.getAttribute('data-rule')] = el.checked; DB.saveWs(S.wid, { rules: Object.assign({}, A.rules(), ru) }).then(function () { toast('Regra atualizada'); }).catch(fail); }
+    if (el.hasAttribute('data-rule')) { var ru = {}, rk = el.getAttribute('data-rule'), rv = el.checked, rt = el.closest('.setting').querySelector('b').textContent; ru[rk] = rv; ask((rv ? 'Ligar' : 'Desligar') + ' a regra “' + rt + '”?', function () { DB.saveWs(S.wid, { rules: Object.assign({}, A.rules(), ru) }).then(function () { toast('Regra atualizada'); }).catch(fail); }, { title: 'Mudar regra', cancel: function () { render(); } }); }
     if (el.hasAttribute('data-udept')) {
-      var um = S.members.filter(function (x) { return x.uid === el.getAttribute('data-udept'); })[0];
-      if (um) DB.setRole(S.wid, um.uid, um.role, el.value).then(function () { toast('Departamento atualizado'); }).catch(fail);
+      var um = S.members.filter(function (x) { return x.uid === el.getAttribute('data-udept'); })[0], dv2 = el.value;
+      if (um) ask('Mudar o departamento de ' + um.name + '?', function () { DB.setRole(S.wid, um.uid, um.role, dv2).then(function () { toast('Departamento atualizado'); }).catch(fail); }, { title: 'Mudar departamento', cancel: function () { render(); } });
     }
+    if (el.id === 'rt-freq') { var wr = $('#rt-weekly'), mr = $('#rt-monthly'); if (wr) wr.hidden = el.value !== 'weekly'; if (mr) mr.hidden = el.value !== 'monthly'; }
+    if (el.id === 'rt-team') { var ro = $('#rt-owner'); ro.innerHTML = ownerOptions(el.value, ro.value, ''); }
     if (el.id === 'ff-type') $('#ff-opts-row').hidden = el.value !== 'list';
     if (el.id === 'ws-logo' && el.files[0]) logoFromFile(el.files[0]);
     if (el.id === 'r-from') { S.rep.from = el.value; render(true); }
@@ -680,7 +799,8 @@
       A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts();
     }
     if (el.hasAttribute('data-role')) {
-      var uid = el.getAttribute('data-role'), um2 = S.members.filter(function (x) { return x.uid === uid; })[0]; DB.setRole(S.wid, uid, el.value, um2 ? um2.dept || '' : '').then(function () { toast(el.value === 'supervisor' && !(um2 && um2.dept) ? 'Perfil atualizado. Escolha também o departamento do supervisor.' : 'Perfil atualizado'); }).catch(fail);
+      var uid = el.getAttribute('data-role'), um2 = S.members.filter(function (x) { return x.uid === uid; })[0], nv2 = el.value, lbl = el.options[el.selectedIndex].text;
+      ask('Mudar o perfil de ' + (um2 ? um2.name : 'usuário') + ' para ' + lbl + '?', function () { DB.setRole(S.wid, uid, nv2, um2 ? um2.dept || '' : '').then(function () { toast(nv2 === 'supervisor' && !(um2 && um2.dept) ? 'Perfil atualizado. Escolha também o departamento do supervisor.' : 'Perfil atualizado'); }).catch(fail); }, { title: 'Mudar perfil', cancel: function () { render(); } });
     }
   });
   document.addEventListener('input', function (e) {
