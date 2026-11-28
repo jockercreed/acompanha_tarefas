@@ -16,6 +16,10 @@ Não depende do Claude nem de servidor próprio: só dos 3 serviços abaixo (tod
    É para onde vão os links de confirmação e de "esqueci a senha".
 5. Em **Project Settings → API**, copie **Project URL** e a chave **anon public**.
 
+> **Já instalou uma versão anterior?** Não rode o `supabase.sql` de novo. Abra o SQL Editor, cole o conteúdo de
+> `atualizar-banco.sql` e clique **Run**. Ele liga a regra "funcionário só vê as tarefas dele" e os motivos de pausa
+> personalizados. Pode rodar mais de uma vez sem problema.
+
 ## 2. Configurar o app
 
 Abra `supabase-config.js` e preencha:
@@ -48,11 +52,23 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
 - Para trazer a equipe: gestor vai em **Configurações → Convidar usuário**, informa nome e e-mail.
   A pessoa abre o site, toca em **Criar conta**, deixa o campo da empresa em branco, usa **aquele e-mail**,
   escolhe a própria senha, confirma o e-mail e já entra na empresa. Ninguém precisa compartilhar senha.
-- **Técnico**: vê tudo da empresa, cria tarefas e mexe nas que criou ou nas que são dele.
-  **Gestor**: tudo, incluindo campos, equipes, pessoas e usuários.
+- **Funcionário**: vê e edita **somente as tarefas dele** — as que criou, as atribuídas a ele e as de uma equipe
+  dele que ainda não tem responsável. Ao criar tarefa, só pode atribuir a si mesmo. A regra vale no banco (RLS),
+  não só na tela.
+  **Gestor**: vê tudo e administra campos, equipes, pessoas, usuários e motivos de pausa.
+- **Motivos de pausa**: o gestor define a lista em *Configurações → Motivos de pausa*. Quem pausa escolhe o motivo
+  (ou "Outro motivo") e pode deixar uma observação. Os relatórios somam o tempo parado por motivo.
+- **Prazo**: cada tarefa tem *Data de início*, *Início previsto*, *Data do prazo* e *Término previsto (hora)*; o prazo
+  pode cair em outro dia.
 - **Equipes e pessoas sem login**: aba *Equipes*. Dá para escolher quem está fazendo a tarefa mesmo
   que a pessoa não tenha acesso ao sistema.
 - **Campos personalizados**: aba *Campos* (Tipo de serviço, Prioridade… crie os seus).
+
+## Dica para vender para vários clientes: e-mail próprio
+
+O Supabase grátis envia poucos e-mails por hora (confirmação de conta e recuperação de senha). Antes de entregar
+para clientes, configure um SMTP próprio (Resend, Brevo, etc.) em **Authentication → SMTP Settings** e traduza os
+textos em **Authentication → Email Templates**.
 
 ## Limites que vale saber
 
@@ -67,4 +83,4 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
 ## Arquivos
 
 `index.html`, `styles.css`, `core.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
-`supabase-config.js` (suas chaves), `supabase.sql` (banco), `sw.js` + `manifest.webmanifest` + `icons/` (PWA).
+`supabase-config.js` (suas chaves), `supabase.sql` (banco novo), `atualizar-banco.sql` (quem já instalou), `sw.js` + `manifest.webmanifest` + `icons/` (PWA).

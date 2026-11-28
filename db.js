@@ -194,7 +194,14 @@
         var seqs = {};
         function fetchOne(c) {
           var q, my = seqs[c] = (seqs[c] || 0) + 1, stale = function () { return closed || my !== seqs[c]; }; // ignora respostas antigas que chegam fora de ordem
-          if (c === 'ws') q = sb.from('workspaces').select('id,name,logo,seeded').eq('id', wid).maybeSingle().then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.ws(r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded } : {}); });
+          if (c === 'ws') {
+            var mapWs = function (r) { return r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded, pauseReasons: Array.isArray(r.data.pause_reasons) ? r.data.pause_reasons : undefined } : {}; };
+            q = sb.from('workspaces').select('id,name,logo,seeded,pause_reasons').eq('id', wid).maybeSingle().then(function (r) {
+              // banco ainda sem a coluna nova (falta rodar o atualizar-banco.sql): segue sem os motivos personalizados
+              if (r.error && /pause_reasons/.test(r.error.message || '')) return sb.from('workspaces').select('id,name,logo,seeded').eq('id', wid).maybeSingle();
+              return r;
+            }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.ws(mapWs(r)); });
+          }
           else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
           else if (c === 'invites') q = sb.from('invites').select('id,email,name,role').eq('wid', wid).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
           else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
@@ -224,6 +231,7 @@
       remove: function (wid, coll, id) { return wrap(sb.from(coll).delete().eq('wid', wid).eq('id', id)).then(function () { if (active) active.refresh(coll); }); },
       saveWs: function (wid, patch) {
         var p = {}; ['name', 'logo', 'seeded'].forEach(function (k) { if (patch[k] !== undefined) p[k] = patch[k]; });
+        if (patch.pauseReasons !== undefined) p.pause_reasons = patch.pauseReasons;
         return wrap(sb.from('workspaces').update(p).eq('id', wid)).then(function () { if (active) active.refresh('ws'); });
       },
       saveMember: function (wid, uid, patch) {

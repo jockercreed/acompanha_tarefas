@@ -24,6 +24,7 @@
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
     x: '<path d="M18 6L6 18M6 6l12 12"/>',
+    back: '<path d="M15 18l-6-6 6-6"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     tasks: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
@@ -68,7 +69,12 @@
   A.paused = function (t, now) { var s = 0; (t.segs || []).forEach(function (g) { if (g.k === 'p') s += (g.e || now) - g.s; }); return s; };
   A.pauseCount = function (t) { return (t.segs || []).filter(function (g) { return g.k === 'p'; }).length; };
   A.startedAt = function (t) { return t.segs && t.segs.length ? t.segs[0].s : null; };
-  A.plannedEnd = function (t) { return A.ts(t.date, t.pEnd); };
+  A.endDate = function (t) { return t.dateEnd || t.date; };
+  A.multiDay = function (t) { return !!t.dateEnd && t.dateEnd !== t.date; };
+  A.plannedEnd = function (t) { if (t.pEnd) return A.ts(A.endDate(t), t.pEnd); return A.multiDay(t) ? A.ts(t.dateEnd, '23:59') : null; };
+  A.shortDate = function (d) { var p = (d || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; };
+  /* Texto do prazo: "17:30" no mesmo dia, ou "28/11 17:30" quando termina em outro dia */
+  A.endLabel = function (t) { var h = t.pEnd || (A.multiDay(t) ? '23:59' : ''); if (!h) return '—'; return A.multiDay(t) ? A.shortDate(t.dateEnd) + ' ' + h : h; };
   A.plannedStart = function (t) { return A.ts(t.date, t.pStart); };
 
   /* Estado do prazo — usado em cartões, notificações, dashboard e relatórios */
@@ -86,7 +92,7 @@
     }
     var ps = A.plannedStart(t);
     if (t.status === 'todo' && ps && now > ps) return { k: 'late-start', label: 'Início atrasado ' + A.fmtDur(now - ps), cls: 'warn' };
-    if (end) return { k: 'ok', label: 'No prazo · até ' + t.pEnd, cls: 'ok', left: end - now };
+    if (end) return { k: 'ok', label: 'No prazo · até ' + A.endLabel(t), cls: 'ok', left: end - now };
     return { k: 'none', label: 'Sem prazo', cls: '' };
   };
   A.STATUS = { todo: 'A fazer', running: 'Em andamento', paused: 'Pausada', done: 'Concluída' };
@@ -158,12 +164,12 @@
   A.detailTable = function (tasks, fields, now) {
     var head = ['Data', 'Dia', 'Tarefa (o quê)', 'Por quê', 'Como', 'Responsável', 'Equipe'];
     fields.forEach(function (f) { head.push(f.name); });
-    head = head.concat(['Previsto início', 'Previsto término', 'Início real', 'Término real', 'Tempo trabalhado (min)', 'Tempo parado (min)', 'Pausas', 'Situação', 'Prazo', 'Atraso (min)', 'Resultado / observação']);
+    head = head.concat(['Previsto início', 'Data do prazo', 'Previsto término', 'Início real', 'Término real', 'Tempo trabalhado (min)', 'Tempo parado (min)', 'Pausas', 'Situação', 'Prazo', 'Atraso (min)', 'Resultado / observação']);
     var rows = [head];
     tasks.slice().sort(function (a, b) { return (a.date + (a.pStart || '')) < (b.date + (b.pStart || '')) ? -1 : 1; }).forEach(function (t) {
       var d = A.dl(t, now), r = [A.fmtDate(t.date), A.weekday(t.date), t.title, t.why || '', t.how || '', t.assignedName || '', t.teamName || ''];
       fields.forEach(function (f) { var v = t.cf && t.cf[f.id]; r.push(f.type === 'number' && v !== '' && v != null && isFinite(+v) ? +v : A.cfVal(t, f)); });
-      r.push(t.pStart || '', t.pEnd || '', A.startedAt(t) ? A.fmtDT(A.startedAt(t)) : '', t.doneAt ? A.fmtDT(t.doneAt) : '',
+      r.push(t.pStart || '', t.dateEnd ? A.fmtDate(t.dateEnd) : (t.pEnd ? A.fmtDate(t.date) : ''), t.pEnd || '', A.startedAt(t) ? A.fmtDT(A.startedAt(t)) : '', t.doneAt ? A.fmtDT(t.doneAt) : '',
         Math.round(A.worked(t, now) / 60000), Math.round(A.paused(t, now) / 60000), A.pauseCount(t), A.STATUS[t.status],
         ({ 'done-ok': 'No prazo', ok: 'No prazo', none: 'Sem prazo', soon: 'Vencendo', overdue: 'Fora do prazo', 'done-late': 'Fora do prazo', 'late-start': 'Início atrasado' })[d.k],
         d.late ? Math.round(d.late / 60000) : 0, t.result || '');
@@ -172,10 +178,10 @@
     return rows;
   };
   A.pausesTable = function (tasks, now) {
-    var rows = [['Data', 'Tarefa', 'Responsável', 'Início da pausa', 'Fim da pausa', 'Duração (min)', 'Motivo']];
+    var rows = [['Data', 'Tarefa', 'Responsável', 'Início da pausa', 'Fim da pausa', 'Duração (min)', 'Motivo', 'Observação']];
     tasks.forEach(function (t) {
       (t.segs || []).forEach(function (g) {
-        if (g.k === 'p') rows.push([A.fmtDate(t.date), t.title, t.assignedName || '', A.fmtDT(g.s), g.e ? A.fmtDT(g.e) : 'em andamento', Math.round(((g.e || now) - g.s) / 60000), g.r || '']);
+        if (g.k === 'p') rows.push([A.fmtDate(t.date), t.title, t.assignedName || '', A.fmtDT(g.s), g.e ? A.fmtDT(g.e) : 'em andamento', Math.round(((g.e || now) - g.s) / 60000), g.r || '', g.n || '']);
       });
     });
     return rows;
@@ -203,7 +209,7 @@
     XLSXLite.download(f, [
       { name: 'Resumo', rows: sum, widths: [30, 10, 12, 20, 16, 30, 14, 18] },
       { name: 'Tarefas', rows: det, widths: w },
-      { name: 'Pausas', rows: A.pausesTable(tasks, now), widths: [12, 38, 20, 18, 18, 14, 30] }
+      { name: 'Pausas', rows: A.pausesTable(tasks, now), widths: [12, 38, 20, 18, 18, 14, 26, 34] }
     ]);
     return f;
   };

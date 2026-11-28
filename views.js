@@ -15,6 +15,17 @@
   };
   A.teamMembers = function (t) { var ids = t.memberIds || []; return A.roster().filter(function (r) { return ids.indexOf(r.id) >= 0; }); };
   A.isGestor = function () { return !!(S.me && S.me.role === 'gestor'); };
+  A.DEFAULT_REASONS = ['Almoço', 'Falta de material', 'Aguardando cliente', 'Deslocamento', 'Problema no equipamento', 'Chuva / clima', 'Outra urgência'];
+  A.pauseReasons = function () { return Array.isArray(S.ws.pauseReasons) ? S.ws.pauseReasons : A.DEFAULT_REASONS; };
+  A.roleName = function (r) { return r === 'gestor' ? 'Gestor' : 'Funcionário'; };
+  /* O gestor vê tudo; o funcionário só o que criou, o que é dele e o das equipes dele ainda sem responsável */
+  A.canSee = function (t) {
+    if (A.isGestor() || !S.me) return true;
+    if (t.createdBy === S.me.uid || t.assignedTo === S.me.uid) return true;
+    if (t.assignedTo) return false;
+    var tm = t.teamId && S.teams.filter(function (x) { return x.id === t.teamId; })[0];
+    return !!(tm && (tm.memberIds || []).indexOf(S.me.uid) >= 0);
+  };
   A.canEdit = function (t) { return A.isGestor() || t.createdBy === S.me.uid || t.assignedTo === S.me.uid; };
 
   /* ---------- Login ---------- */
@@ -113,7 +124,7 @@
     S.fields.forEach(function (f) { var v = A.cfVal(t, f); if (v) h += '<span class="pill cf">' + esc(f.name) + ': <b>' + esc(v) + '</b></span>'; });
     h += '</div></div>' + timerHtml(t, now) + '</div>';
     h += '<div class="meta"><span>' + ic('user') + ' <b>' + esc(t.assignedName || 'Sem responsável') + '</b></span><span>' + A.weekday(t.date) + ', ' + A.fmtDate(t.date) + '</span>' +
-      (t.pStart || t.pEnd ? '<span>Previsto <b class="num">' + esc(t.pStart || '—') + '–' + esc(t.pEnd || '—') + '</b></span>' : '') +
+      (t.pStart || t.pEnd || A.multiDay(t) ? '<span>Previsto <b class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</b></span>' : '') +
       (A.startedAt(t) ? '<span>Iniciou <b class="num">' + A.fmtTime(A.startedAt(t)) + '</b></span>' : '') +
       (t.doneAt ? '<span>Terminou <b class="num">' + A.fmtTime(t.doneAt) + '</b></span>' : '') +
       (A.pauseCount(t) ? '<span>' + A.pauseCount(t) + (A.pauseCount(t) > 1 ? ' pausas' : ' pausa') + ' · parado <b>' + A.fmtDur(A.paused(t, now)) + '</b></span>' : '') + '</div>';
@@ -138,7 +149,7 @@
     if (A.prefs.showHist && (t.segs || []).length > 1 || (A.prefs.showHist && A.pauseCount(t))) {
       h += '<details class="hist"><summary>Histórico de tempo</summary><ul>';
       t.segs.forEach(function (g) {
-        h += '<li><i class="dot' + (g.k === 'p' ? ' p' : '') + '"></i><span class="num">' + A.fmtTime(g.s) + '–' + (g.e ? A.fmtTime(g.e) : 'agora') + '</span><span>' + (g.k === 'w' ? 'Trabalho' : 'Pausa') + ' · ' + A.fmtDur((g.e || now) - g.s) + (g.r ? ' · ' + esc(g.r) : '') + '</span></li>';
+        h += '<li><i class="dot' + (g.k === 'p' ? ' p' : '') + '"></i><span class="num">' + A.fmtTime(g.s) + '–' + (g.e ? A.fmtTime(g.e) : 'agora') + '</span><span>' + (g.k === 'w' ? 'Trabalho' : 'Pausa') + ' · ' + A.fmtDur((g.e || now) - g.s) + (g.r ? ' · ' + esc(g.r) : '') + (g.n ? ' — ' + esc(g.n) : '') + '</span></li>';
       });
       h += '</ul></details>';
     }
@@ -248,7 +259,7 @@
     list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
       var d = A.dl(t, now);
       h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
-        '<td class="num">' + esc(t.pStart || '—') + '–' + esc(t.pEnd || '—') + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td></tr>';
+        '<td class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td></tr>';
     });
     return h + '</tbody></table></div>';
   };
@@ -272,7 +283,7 @@
     if (!R.length) return h + '<div class="empty"><h3>Ninguém cadastrado</h3></div>';
     h += '<div class="card"><div class="users" style="margin:0">' + R.map(function (r) {
       var inT = teams.filter(function (t) { return (t.memberIds || []).indexOf(r.id) >= 0; }).map(function (t) { return t.name; });
-      var sub = (r.login ? 'Com login · ' + (r.role === 'gestor' ? 'Gestor' : 'Técnico') : 'Sem login' + (r.job ? ' · ' + esc(r.job) : '') + (r.phone ? ' · ' + esc(r.phone) : '')) + (inT.length ? ' · ' + inT.map(esc).join(', ') : '');
+      var sub = (r.login ? 'Com login · ' + A.roleName(r.role) : 'Sem login' + (r.job ? ' · ' + esc(r.job) : '') + (r.phone ? ' · ' + esc(r.phone) : '')) + (inT.length ? ' · ' + inT.map(esc).join(', ') : '');
       return '<div class="user"><span class="av">' + esc((r.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(r.name) + '</b><span>' + sub + '</span></div>' +
         (r.login ? '<span class="pill">Ver em Ajustes</span>' : '<button class="icon-btn" data-act="p-edit" data-id="' + esc(r.id) + '" aria-label="Editar">' + ic('edit') + '</button>' +
           (S.confirmDel === 'p' + r.id ? '<button class="btn danger solid sm" data-act="p-del-yes" data-id="' + esc(r.id) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="p-del" data-id="' + esc(r.id) + '" aria-label="Remover">' + ic('trash') + '</button>')) + '</div>';
@@ -319,16 +330,19 @@
     if (g) {
       h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
         '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
+      h += '<section class="card"><h3>Motivos de pausa</h3><p class="sub" style="margin-bottom:10px">Lista que aparece quando alguém pausa uma tarefa. Os relatórios somam o tempo parado por motivo. Há sempre a opção “Outro motivo” para texto livre.</p><div class="opts">' + (A.pauseReasons().length ? A.pauseReasons().map(function (o, j) { return '<span class="opt">' + esc(o) + '<button data-act="pr-del" data-j="' + j + '" aria-label="Remover ' + esc(o) + '">' + ic('x') + '</button></span>'; }).join('') : '<span class="sub">Nenhum motivo — só “Outro motivo”.</span>') + '</div>' +
+        '<form class="add-opt" data-form="pr-add"><input type="text" maxlength="60" placeholder="Novo motivo… ex.: Aguardando peça" aria-label="Novo motivo de pausa"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' +
+        (Array.isArray(S.ws.pauseReasons) ? '<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="pr-reset">Restaurar lista padrão</button></div>' : '') + '</section>';
       h += '<section class="card"><h3>Usuários</h3><div class="users">' + S.members.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'pt-BR'); }).map(function (m) {
         var me = m.uid === S.me.uid;
         return '<div class="user"><span class="av">' + esc((m.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(m.name) + (me ? ' (você)' : '') + '</b><span>' + esc(m.email) + '</span></div>' +
-          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '"><option value="tecnico"' + (m.role === 'tecnico' ? ' selected' : '') + '>Técnico</option><option value="gestor"' + (m.role === 'gestor' ? ' selected' : '') + '>Gestor</option></select>' +
+          (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '"><option value="tecnico"' + (m.role === 'tecnico' ? ' selected' : '') + '>Funcionário</option><option value="gestor"' + (m.role === 'gestor' ? ' selected' : '') + '>Gestor</option></select>' +
             (S.confirmDel === 'u' + m.uid ? '<button class="btn danger solid sm" data-act="u-del-yes" data-id="' + esc(m.uid) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="u-del" data-id="' + esc(m.uid) + '" aria-label="Remover usuário">' + ic('trash') + '</button>')) + '</div>';
-      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + (i.role === 'gestor' ? 'Gestor' : 'Técnico') + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Técnico</b> vê a equipe e edita só as tarefas que criou ou que são dele.</p></section>';
+      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
     }
     h += '<section class="card"><h3>Dados</h3><div class="setting"><div class="tx"><b>Exportar tudo para Excel</b><span>Resumo, tarefas e pausas em um arquivo .xlsx</span></div><button class="btn sm primary" data-act="xlsx-all">' + ic('download') + 'Exportar</button></div>' +
       (g ? '<div class="setting"><div class="tx"><b>Carregar exemplos</b><span>Cria tarefas de exemplo para conhecer o sistema</span></div><button class="btn sm" data-act="seed">Carregar</button></div>' : '') + '</section>';
-    h += '<section class="card"><h3>Minha conta</h3><div class="user" style="margin-bottom:10px"><span class="av">' + esc((S.me.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(S.me.name) + '</b><span>' + esc(S.me.email) + ' · ' + (g ? 'Gestor' : 'Técnico') + '</span></div></div>' +
+    h += '<section class="card"><h3>Minha conta</h3><div class="user" style="margin-bottom:10px"><span class="av">' + esc((S.me.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(S.me.name) + '</b><span>' + esc(S.me.email) + ' · ' + A.roleName(S.me.role) + '</span></div></div>' +
       '<div class="row"><button class="btn" id="install-btn2" data-act="install"' + (S.installEvt ? '' : ' hidden') + '>Instalar como aplicativo</button><button class="btn danger" data-act="logout">' + ic('logout') + 'Sair</button></div>' +
       '<p class="sub" style="margin-top:10px">Para instalar no iPhone: abra no Safari &gt; Compartilhar &gt; “Adicionar à Tela de Início”. No Android/Chrome: menu &gt; “Instalar app”.</p></section>';
     return h + '</div>';

@@ -10,6 +10,7 @@ create table public.workspaces (
   name        text not null,
   logo        text not null default '',
   seeded      boolean not null default false,
+  pause_reasons jsonb,                       -- motivos de pausa definidos pelo gestor (vazio = padrão)
   created_at  timestamptz not null default now()
 );
 
@@ -130,8 +131,17 @@ begin
   end loop;
 end $$;
 
--- Tarefas: todos leem; gestor mexe em tudo; técnico cria e edita as que criou ou que são dele
-create policy tasks_sel on public.tasks for select using (wid = public.current_wid());
+-- Tarefas: o gestor vê tudo. O funcionário (role 'tecnico') vê só as tarefas que criou, as que são dele
+-- e as de uma equipe da qual ele é membro quando ainda não têm responsável definido.
+create policy tasks_sel on public.tasks for select using (
+  wid = public.current_wid() and (
+    public.is_gestor()
+    or data ->> 'createdBy' = auth.uid()::text
+    or data ->> 'assignedTo' = auth.uid()::text
+    or (coalesce(data ->> 'assignedTo', '') = '' and exists (
+          select 1 from public.teams tm
+          where tm.wid = tasks.wid and tm.id = tasks.data ->> 'teamId' and (tm.data -> 'memberIds') ? auth.uid()::text))
+  ));
 create policy tasks_ins on public.tasks for insert
   with check (wid = public.current_wid() and (public.is_gestor() or data ->> 'createdBy' = auth.uid()::text));
 create policy tasks_upd on public.tasks for update
