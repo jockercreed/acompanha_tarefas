@@ -120,6 +120,7 @@ textos em **Authentication → Email Templates**.
 - **Ajuda flutuante e tour guiado:** botão "?" com tour passo a passo, respostas rápidas e busca de dúvidas.
 - **Criar conta:** primeiro pergunta se é uso pessoal (já nasce no modo Comum), empresa (você vira gestor e escolhe o nicho) ou se foi convidado.
 - **Preferências por pessoa:** foto, tema e ajustes não passam mais de uma conta para outra no mesmo aparelho.
+- **Vários responsáveis:** ao criar tarefa o gestor/supervisor marca uma ou mais pessoas (ou "Todos"). O sistema cria uma tarefa para cada uma, cada qual com seu próprio andamento, tempo e aceite.
 - Rode o `atualizar-banco.sql` no Supabase (pode repetir sem problema).
 
 ## Arquivos

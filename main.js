@@ -315,6 +315,20 @@
   /* ---------- Equipes e pessoas ---------- */
   function byTeam(id) { return id ? S.teams.filter(function (x) { return x.id === id; })[0] : null; }
   function byPerson(id) { return S.people.filter(function (x) { return x.id === id; })[0]; }
+  function ownCount() { var n = A.$$('#tf-owners [data-ow]:checked').length, e = $('#tf-owners-n'); if (e) e.textContent = n > 1 ? n + ' responsáveis: serão criadas ' + n + ' tarefas.' : ''; }
+  function ownerList(teamId, selected) {
+    var tm = byTeam(teamId), list = A.roster();
+    if (tm && (tm.memberIds || []).length) list = A.teamMembers(tm);
+    if (!A.isGestor() && A.isSup() && A.myDept()) list = list.filter(function (r) { return r.dept === A.myDept() || r.id === S.me.uid || selected.indexOf(r.id) >= 0; });
+    if (!A.isGestor() && A.isSup() && !list.some(function (r) { return r.id === S.me.uid; })) list.unshift({ id: S.me.uid, name: S.me.name, login: true });
+    return list;
+  }
+  function ownersHtml(teamId, selected) {
+    var list = ownerList(teamId, selected), n = list.filter(function (r) { return selected.indexOf(r.id) >= 0; }).length;
+    return '<label class="pick-i ow-all"><input type="checkbox" data-ow-all' + (list.length && n === list.length ? ' checked' : '') + '> <b>Todos (' + list.length + ')</b></label>' + list.map(function (r) {
+      return '<label class="pick-i"><input type="checkbox" data-ow="' + esc(r.id) + '"' + (selected.indexOf(r.id) >= 0 ? ' checked' : '') + '> <span>' + esc(r.name) + (r.login ? '' : ' (sem login)') + '</span></label>';
+    }).join('') || '<span class="sub">Ninguém para escolher. Cadastre pessoas na aba Equipes.</span>';
+  }
   function ownerOptions(teamId, selected, fallbackName) {
     var tm = byTeam(teamId), list = A.roster();
     if (tm && (tm.memberIds || []).length) list = A.teamMembers(tm);
@@ -377,7 +391,10 @@
     B.why = function () { return '<div class="fld span2">' + lab('tf-why', L('why', 'Por quê (objetivo)'), 'A razão da tarefa: o problema que resolve ou o resultado esperado. Aparece nos cartões e nos relatórios.', RQ('why')) + '<textarea id="tf-why" rows="2">' + esc(t ? t.why || '' : '') + '</textarea></div>'; };
     B.how = function () { return '<div class="fld span2">' + lab('tf-how', L('how', 'Como (método / passos)'), 'Como a tarefa será feita: ferramentas, etapas ou combinados. Ajuda quem for continuar depois.', RQ('how')) + '<textarea id="tf-how" rows="2">' + esc(t ? t.how || '' : '') + '</textarea></div>'; };
     B.team = function () { return '<div class="fld">' + lab('tf-team', L('team', 'Equipe'), 'Time responsável pela tarefa. Ao escolher uma equipe, a lista de responsáveis mostra só os membros dela. Cadastre equipes na aba Equipes.', RQ('team')) + '<select id="tf-team"><option value="">— Sem equipe —</option>' + S.teams.filter(function (x) { return A.isGestor() || x.id === teamId || (A.isSup() && A.myDept() && x.deptId === A.myDept()) || (x.memberIds || []).indexOf(S.me.uid) >= 0; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === teamId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + (t && teamId && !byTeam(teamId) ? '<option value="' + esc(teamId) + '" selected>' + esc(t.teamName) + '</option>' : '') + '</select></div>'; };
-    B.owner = function () { return '<div class="fld">' + lab('tf-owner', L('owner', 'Responsável'), 'Pessoa que vai executar. Pode ser alguém com login ou uma pessoa cadastrada sem login (aba Equipes).', RQ('owner')) + '<select id="tf-owner">' + ownerOptions(teamId, owner, t && t.assignedName) + '</select></div>'; };
+    B.owner = function () {
+      if (!edit && (A.isGestor() || A.isSup())) return '<div class="fld span2">' + lab('tf-owners', L('owner', 'Responsáveis'), 'Escolha uma ou mais pessoas, ou marque “Todos”. O sistema cria uma tarefa para cada pessoa, cada uma com o seu próprio andamento, tempo e aceite.', RQ('owner')) + '<div class="pick owners" id="tf-owners" style="display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto">' + ownersHtml(teamId, owner ? [owner] : []) + '</div><p class="sub" id="tf-owners-n" style="margin:4px 0 0"></p></div>';
+      return '<div class="fld">' + lab('tf-owner', L('owner', 'Responsável'), 'Pessoa que vai executar. Pode ser alguém com login ou uma pessoa cadastrada sem login (aba Equipes).', RQ('owner')) + '<select id="tf-owner">' + ownerOptions(teamId, owner, t && t.assignedName) + '</select></div>';
+    };
     B.date = function () { return '<div class="fld">' + lab('tf-date', L('date', 'Data de início'), 'Dia em que a atividade começa. Os relatórios usam esta data para agrupar por dia e mês.', RQ('date')) + '<input type="date" id="tf-date" value="' + date + '"' + dAttr() + '></div>'; };
     B.ps = function () { return '<div class="fld">' + lab('tf-ps', L('ps', 'Início previsto'), 'Horário em que deveria começar. Se passar disso sem iniciar, a tarefa aparece como “início atrasado”.', RQ('ps')) + '<input type="time" id="tf-ps" value="' + esc(t ? t.pStart || '' : '') + '"></div>'; };
     B.de = function () { return '<div class="fld">' + lab('tf-de', L('de', 'Data do prazo'), 'Dia em que a tarefa precisa estar pronta. Se a tarefa termina no mesmo dia em que começa, deixe igual à data de início.', RQ('de')) + '<input type="date" id="tf-de" value="' + dEnd + '" min="' + date + '" data-auto="' + (dEnd === date ? '1' : '0') + '"></div>'; };
@@ -407,6 +424,7 @@
     var reqKeys = ['why', 'how', 'team', 'owner', 'dept', 'ps', 'de', 'pe'];
     for (var rk = 0; rk < reqKeys.length; rk++) {
       var ri = A.formItem(reqKeys[rk]), rel = $('#tf-' + (reqKeys[rk] === 'ps' || reqKeys[rk] === 'de' || reqKeys[rk] === 'pe' ? reqKeys[rk] : reqKeys[rk]));
+      if (reqKeys[rk] === 'owner' && $('#tf-owners') && ri.req) { if (!$('#tf-owners [data-ow]:checked')) { err.textContent = 'Escolha ao menos um responsável.'; return; } continue; }
       if (!rel || !ri.req || (mode === 'edit' && (reqKeys[rk] === 'ps' || reqKeys[rk] === 'de' || reqKeys[rk] === 'pe'))) continue;
       if (!String(rel.value || '').trim()) { err.textContent = 'Preencha o campo “' + (ri.label || ri.def) + '”.'; rel.focus(); return; }
     }
@@ -425,7 +443,8 @@
     }
     newOpts.forEach(function (x) { x[0].options = (x[0].options || []).concat([x[1]]); saveField(x[0]); });
     var oldT = id ? byId(id) : null;
-    var ownerId = gv('tf-owner', t0owner()), om = A.roster().filter(function (r) { return r.id === ownerId; })[0], teamId = gv('tf-team', t0team()), tm = byTeam(teamId);
+    var ownerIds = $('#tf-owners') ? A.$$('#tf-owners [data-ow]:checked').map(function (c) { return c.getAttribute('data-ow'); }) : null;
+    var ownerId = ownerIds ? (ownerIds[0] || '') : gv('tf-owner', t0owner()), om = A.roster().filter(function (r) { return r.id === ownerId; })[0], teamId = gv('tf-team', t0team()), tm = byTeam(teamId);
     function t0f(k) { return oldT ? oldT[k] || '' : ''; }
     function t0owner() { return oldT ? oldT.assignedTo || '' : S.me.uid; }
     function t0team() { return oldT ? oldT.teamId || '' : ''; }
@@ -448,8 +467,17 @@
       else if (t.accept === 'refused' && ownerId) { t.accept = acceptFor(''); }
       A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t); toast('Tarefa atualizada');
     } else {
-      var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acceptFor(''), log: [], checklist: [] }, base);
-      A.logT(nt, 'criou a tarefa', base.assignedName ? 'responsável: ' + base.assignedName : ''); saveTask(nt); toast('Tarefa criada');
+      var batch = A.newId();
+      var targets = ownerIds && ownerIds.length ? ownerIds : [ownerId], made = 0;
+      targets.forEach(function (oid) {
+        var rr = A.roster().filter(function (r) { return r.id === oid; })[0], nm = rr ? rr.name : (oid === S.me.uid ? S.me.name : '');
+        var b2 = JSON.parse(JSON.stringify(base)); b2.assignedTo = oid; b2.assignedName = ownerIds ? nm : base.assignedName;
+        var acc = oid && oid !== S.me.uid && A.rules().requireAccept ? 'pending' : '';
+        var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acc, log: [], checklist: [] }, b2);
+        if (targets.length > 1) nt.batchId = batch;
+        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt); made++;
+      });
+      toast(made > 1 ? made + ' tarefas criadas (uma para cada responsável)' : 'Tarefa criada');
     }
       closeModal();
     }, { title: id ? 'Salvar alterações' : 'Criar tarefa', ok: id ? 'Salvar' : 'Criar' });
@@ -915,7 +943,9 @@
     if (el.id === 'tf-date') { var de2 = $('#tf-de'); if (de2) { de2.min = el.value; if (de2.getAttribute('data-auto') === '1' || de2.value < el.value) { de2.value = el.value; de2.setAttribute('data-auto', '1'); } } }
     if (el.id === 'tf-de') el.setAttribute('data-auto', el.value === ($('#tf-date') || {}).value ? '1' : '0');
     if (el.id === 'p-reason') { var po = $('#p-other'); po.hidden = el.value !== '__other'; if (!po.hidden) po.focus(); }
-    if (el.id === 'tf-team') { var os = $('#tf-owner'), cur = os.value; os.innerHTML = ownerOptions(el.value, cur, ''); var tmx = byTeam(el.value), dsx = $('#tf-dept'); if (tmx && tmx.deptId && dsx && !dsx.value) dsx.value = tmx.deptId; }
+    if (el.hasAttribute && el.hasAttribute('data-ow-all')) { A.$$('#tf-owners [data-ow]').forEach(function (c) { c.checked = el.checked; }); ownCount(); }
+    else if (el.hasAttribute && el.hasAttribute('data-ow')) { var all = A.$$('#tf-owners [data-ow]'), ca = $('#tf-owners [data-ow-all]'); if (ca) ca.checked = all.length > 0 && all.every(function (c) { return c.checked; }); ownCount(); }
+    if (el.id === 'tf-team') { var os = $('#tf-owner'), cur = os ? os.value : ''; if (os) os.innerHTML = ownerOptions(el.value, cur, ''); var ow = $('#tf-owners'); if (ow) { ow.innerHTML = ownersHtml(el.value, A.$$('#tf-owners [data-ow]:checked').map(function (c) { return c.getAttribute('data-ow'); })); ownCount(); } var tmx = byTeam(el.value), dsx = $('#tf-dept'); if (tmx && tmx.deptId && dsx && !dsx.value) dsx.value = tmx.deptId; }
     if (el.id === 'tf-owner') { var ox = A.roster().filter(function (r) { return r.id === el.value; })[0], dsy = $('#tf-dept'); if (ox && ox.dept && dsy && !dsy.value) dsy.value = ox.dept; }
     if (['tf-date', 'tf-de', 'tf-ps', 'tf-pe'].indexOf(el.id) >= 0) { var jr = $('#tf-just-row'), fm = $('#task-form'); if (jr && fm) jr.hidden = fm.getAttribute('data-orig') === [$('#tf-date').value, ($('#tf-de') || $('#tf-date')).value || $('#tf-date').value, ($('#tf-ps') || {}).value || '', ($('#tf-pe') || {}).value || ''].join('|'); }
     if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); } } }
