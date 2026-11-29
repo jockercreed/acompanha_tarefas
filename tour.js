@@ -55,16 +55,66 @@
     var b = document.createElement('button'); b.id = 'help-fab'; b.type = 'button'; b.setAttribute('aria-label', 'Ajuda e tour'); b.title = 'Ajuda e tour'; b.innerHTML = ic('help');
     b.addEventListener('click', function () { var tp = $('#help-tip'); if (tp) tp.remove(); b.classList.remove('pulse'); var p = $('#help-panel'); if (p) closePanel(); else openPanel(); });
     document.body.appendChild(b);
-    if (!A.prefs.tourDone && !tour) setTimeout(offer, 1200);
+    if (!A.prefs.tourDone && !tour) autoStart(0);
+    fabApply(b); window.addEventListener('resize', function () { var x = $('#help-fab'); if (x) fabApply(x); });
+    fabDrag(b);
   };
   A.helpUnmount = function () { var b = $('#help-fab'); if (b) b.remove(); closePanel(); endTour(true); };
   function closePanel() { var p = $('#help-panel'); if (p) p.remove(); }
+  function autoStart(n) {
+    setTimeout(function () {
+      if (A.prefs.tourDone || tour || !S.me) return;
+      if ($('#modal-root').firstChild || $('#cf') || $('#niche-form') || $('#loader.on') || $('#boot:not([hidden])')) { if (n < 40) autoStart(n + 1); return; }
+      startTour();
+    }, n ? 1500 : 1800);
+  }
+  /* botão flutuante arrastável: gruda sempre numa das bordas */
+  function fabEdge() { var e = A.prefs.fabPos; return e && e.e ? e : { e: 'right', p: 0.82 }; }
+  function fabApply(b) {
+    var pos = fabEdge(), W = window.innerWidth, H = window.innerHeight, sz = 52, m = 12, top = 64, bot = W < 900 ? 76 : 16, st = b.style;
+    st.left = st.right = st.top = st.bottom = 'auto';
+    var vy = Math.round(top + pos.p * Math.max(0, H - top - bot - sz)), vx = Math.round(m + pos.p * Math.max(0, W - 2 * m - sz));
+    if (pos.e === 'left') { st.left = m + 'px'; st.top = vy + 'px'; }
+    else if (pos.e === 'right') { st.right = m + 'px'; st.top = vy + 'px'; }
+    else if (pos.e === 'top') { st.top = top + 'px'; st.left = vx + 'px'; }
+    else { st.bottom = bot + 'px'; st.left = vx + 'px'; }
+    document.body.setAttribute('data-fab', pos.e);
+  }
+  A.fabPlace = function (el) {
+    var f = $('#help-fab'); if (!f || !el) return; var r = f.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, st = el.style;
+    st.left = st.right = st.top = st.bottom = 'auto';
+    if (r.left + r.width / 2 > W / 2) st.right = Math.max(8, W - r.right) + 'px'; else st.left = Math.max(8, r.left) + 'px';
+    if (r.top + r.height / 2 > H / 2) { st.bottom = (H - r.top + 10) + 'px'; st.maxHeight = Math.max(160, r.top - 24) + 'px'; } else { st.top = (r.bottom + 10) + 'px'; st.maxHeight = Math.max(160, H - r.bottom - 24) + 'px'; }
+  };
+  function fabDrag(b) {
+    var sx, sy, ox, oy, moved = false, down = false;
+    b.style.touchAction = 'none';
+    b.addEventListener('pointerdown', function (e) { down = true; moved = false; sx = e.clientX; sy = e.clientY; var r = b.getBoundingClientRect(); ox = r.left; oy = r.top; try { b.setPointerCapture(e.pointerId); } catch (x) { } });
+    b.addEventListener('pointermove', function (e) {
+      if (!down) return; var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      if (!moved) { moved = true; b.classList.add('drag'); var tp = $('#help-tip'); if (tp) tp.remove(); closePanel(); }
+      b.style.right = b.style.bottom = 'auto'; b.style.left = (ox + dx) + 'px'; b.style.top = (oy + dy) + 'px';
+    });
+    function up() {
+      if (!down) return; down = false; b.classList.remove('drag'); if (!moved) return;
+      var r = b.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      var d = { left: cx, right: W - cx, top: cy, bottom: H - cy }, e = 'right', k;
+      for (k in d) if (d[k] < d[e]) e = k;
+      var top = 64, bot = W < 900 ? 76 : 16, m = 12, p;
+      if (e === 'left' || e === 'right') p = (r.top - top) / Math.max(1, H - top - bot - r.height); else p = (r.left - m) / Math.max(1, W - 2 * m - r.width);
+      p = Math.max(0, Math.min(1, p)); A.savePrefs({ fabPos: { e: e, p: p } }); b.style.transition = 'left .18s,right .18s,top .18s,bottom .18s'; fabApply(b); setTimeout(function () { b.style.transition = ''; }, 250);
+      b.setAttribute('data-moved', '1'); setTimeout(function () { b.removeAttribute('data-moved'); }, 300);
+    }
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('click', function (e) { if (b.getAttribute('data-moved')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
   function offer() {
     if (A.prefs.tourDone || !S.me || $('#help-panel') || tour || $('#help-tip')) return;
     var f = $('#help-fab'); if (!f) return; f.classList.add('pulse');
     var t = document.createElement('div'); t.id = 'help-tip'; t.textContent = 'Novo por aqui? Toque para conhecer o sistema.';
     t.addEventListener('click', function () { t.remove(); f.classList.remove('pulse'); openPanel('Quer conhecer o sistema em poucos passos?'); });
-    document.body.appendChild(t); setTimeout(function () { if (t.parentNode) t.remove(); f.classList.remove('pulse'); }, 12000);
+    document.body.appendChild(t); A.fabPlace(t); setTimeout(function () { if (t.parentNode) t.remove(); f.classList.remove('pulse'); }, 12000);
   }
   function openPanel(greet) {
     closePanel();
@@ -72,7 +122,7 @@
     p.innerHTML = '<div class="hp-h"><b>' + esc(greet || 'Como posso ajudar?') + '</b><button type="button" class="icon-btn" data-hp="close" aria-label="Fechar">' + ic('x') + '</button></div>' +
       '<div class="hp-b"><button type="button" class="btn primary" data-hp="tour">' + ic('play') + 'Fazer o tour guiado</button>' +
       '<div class="fld" style="margin-top:12px"><label class="lab" for="hp-q">Buscar uma dúvida</label><input type="search" id="hp-q" placeholder="Ex.: senha, foto, prazo…" autocomplete="off"></div><div id="hp-list" class="hp-list"></div></div>';
-    document.body.appendChild(p);
+    document.body.appendChild(p); A.fabPlace(p);
     function list() {
       var q = ($('#hp-q').value || '').toLowerCase().trim(), L = faq().filter(function (x) { return !q || (x[0] + ' ' + x[1]).toLowerCase().indexOf(q) >= 0; });
       $('#hp-list').innerHTML = L.length ? L.map(function (x) { return '<details><summary>' + esc(x[0]) + '</summary><p>' + esc(x[1]) + '</p></details>'; }).join('') : '<p class="sub">Nada encontrado. Tente outra palavra ou faça o tour.</p>';

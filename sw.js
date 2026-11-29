@@ -1,5 +1,5 @@
 /* Service worker: deixa o app abrir mesmo sem internet (casca do app em cache). */
-var CACHE = 'acompanha-v5';
+var CACHE = 'acompanha-v6';
 var SHELL = ['./', 'index.html', 'styles.css', 'core.js', 'niches.js', 'views.js', 'tour.js', 'main.js', 'db.js', 'xlsx-lite.js', 'supabase-config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {

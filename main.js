@@ -235,7 +235,7 @@
     else if (S.view === 'dashboard') main.innerHTML = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
     else if (S.view === 'relatorios') main.innerHTML = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
     else if (S.view === 'rotinas') main.innerHTML = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
-    else if (S.view === 'equipes') main.innerHTML = A.isGestor() ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
+    else if (S.view === 'equipes') main.innerHTML = A.canView('equipes') ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
     else if (S.view === 'campos') main.innerHTML = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
     else main.innerHTML = A.settingsHtml();
     reopenDetails(od2);
@@ -770,14 +770,14 @@
       case 'bell': setNotif(!S.notifOpen); break;
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
-      case 'n-open': setNotif(false); S.f.status = 'all'; S.f.period = 'all'; S.f.q = ''; S.focus = id; if (S.view === 'tarefas') render(true); else gotoView('tarefas');
+      case 'n-open': setNotif(false); S.f.status = []; S.f.who = []; S.f.team = []; S.f.dept = []; S.f.cf = {}; S.f.period = 'all'; S.f.q = ''; S.focus = id; if (S.view === 'tarefas') render(true); else gotoView('tarefas');
         setTimeout(function () { var c = $('#t-' + id); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); setTimeout(function () { S.focus = null; render(); }, 3500); break;
       case 'goto-settings': setNotif(false); gotoView('config'); break;
       case 'install': if (S.installEvt) { S.installEvt.prompt(); S.installEvt = null; render(); } break;
       case 'logout': ask('Deseja sair da sua conta?', function () { DB.signOut(); }, { title: 'Sair', ok: 'Sair' }); break;
       case 'new': if (A.canCreate()) taskForm(null, 'new'); break;
       case 'edit': if (t && A.canEditTask(t)) taskForm(t, 'edit'); else if (t) toast('Você não tem permissão para editar esta tarefa.', 'warn'); break;
-      case 'dup': if (t && A.canCreate()) taskForm(t, 'dup'); break;
+      case 'dup': if (t && A.canDup(t)) taskForm(t, 'dup'); break;
       case 'start': if (t) ask('Iniciar “' + t.title + '”?\nO cronômetro começa agora.', function () { doStart(t); }, { title: 'Iniciar tarefa', ok: 'Iniciar' }); break;
       case 'resume': if (t) ask('Retomar “' + t.title + '”?\nO tempo de pausa termina agora.', function () { doResume(t); }, { title: 'Retomar tarefa', ok: 'Retomar' }); break;
       case 'pause': if (t) pauseModal(t); break;
@@ -816,7 +816,17 @@
       case 'r-toggle': { var rr = S.recurring.filter(function (x) { return x.id === id; })[0]; if (rr) ask((rr.active === false ? 'Reativar' : 'Pausar') + ' a rotina “' + rr.title + '”?', function () { rr.active = rr.active === false; DB.save(S.wid, 'recurring', rr).catch(fail); }, { title: rr.active === false ? 'Reativar rotina' : 'Pausar rotina' }); break; }
       case 'r-del': S.confirmDel = 'r' + id; render(); break;
       case 'r-del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.remove(S.wid, 'recurring', id, pw).then(function () { toast('Rotina excluída (as tarefas já criadas ficam)'); }); }); break;
-      case 't-status': S.f.status = el.getAttribute('data-s'); render(); break;
+      case 't-status': { var sv = el.getAttribute('data-s'); if (sv === 'all') S.f.status = []; else { var ix = S.f.status.indexOf(sv); if (ix >= 0) S.f.status.splice(ix, 1); else S.f.status.push(sv); } render(); break; }
+      case 'look-preset': { var lk = A.LOOKS[+el.getAttribute('data-i')]; A.savePrefs({ accent: lk.c, bgPreset: lk.bg, bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: lk.bg ? 88 : 100 }); render(true); break; }
+      case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 88 : 100 }); render(true); break;
+      case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
+      case 'fl-open': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = !S.repFOpen; else S.fOpen = !S.fOpen; render(true); break;
+      case 'fl-tog': case 'fl-add': { var F = el.getAttribute('data-sc') === 'rep' ? S.rep.f : S.f, k = el.getAttribute('data-k'), v = el.getAttribute('data-v'), arr;
+        if (k.indexOf('cf:') === 0) { F.cf = F.cf || {}; arr = F.cf[k.slice(3)] = F.cf[k.slice(3)] || []; } else arr = F[k] = F[k] || [];
+        var pos = arr.indexOf(v); if (pos >= 0) { if (a === 'fl-tog') arr.splice(pos, 1); } else arr.push(v);
+        if (a === 'fl-add') { toast('Filtrando por “' + (el.textContent || '').trim().replace(/^[^:]*:\s*/, '') + '” (toque em Filtros para ajustar)'); window.scrollTo(0, 0); }
+        render(true); break; }
+      case 'fl-clear': { var F2 = el.getAttribute('data-sc') === 'rep' ? S.rep.f : S.f; F2.who = []; F2.team = []; F2.dept = []; F2.cf = {}; F2.status = []; render(true); break; }
       case 't-per': S.f.period = el.getAttribute('data-p'); render(true); break;
       case 'd-per': S.dash.period = el.getAttribute('data-p'); render(true); break;
       case 'xlsx': toast('Arquivo gerado: ' + A.exportXlsx(A.repTasks(), S.fields, S.rep.group, S.ws.name)); break;
@@ -972,8 +982,9 @@
     if (el.id === 'r-to') { S.rep.to = el.value; render(true); }
     if (el.id === 'r-group') { S.rep.group = el.value; render(true); }
     if (el.id === 'd-group') { S.dash.group = el.value; render(true); }
+    if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 88 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
     if (el.hasAttribute('data-pref')) {
-      var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
+      var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
       A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts();
     }
     if (el.hasAttribute('data-role')) {
@@ -985,6 +996,7 @@
     var el = e.target;
     if (el.closest && el.closest('#modal-root') && !el.closest('.modal.detail')) S.mDirty = true;
     if (el.id === 't-q') { S.f.q = el.value; render(); }
+    if (el.type === 'range' && el.hasAttribute('data-pref')) { var ro2 = {}, rk2 = el.getAttribute('data-pref'); ro2[rk2] = parseInt(el.value, 10); A.savePrefs(ro2, true); var rv = document.getElementById('rv-' + rk2); if (rv) rv.textContent = el.value + (rk2 === 'bgBlur' || rk2 === 'radius' ? 'px' : '%'); return; }
     if (el.type === 'color' && el.hasAttribute('data-pref')) { var o = {}; o[el.getAttribute('data-pref')] = el.value; A.savePrefs(o); renderChrome(); }
   });
   document.addEventListener('keydown', function (e) {

@@ -121,6 +121,10 @@ textos em **Authentication → Email Templates**.
 - **Criar conta:** primeiro pergunta se é uso pessoal (já nasce no modo Comum), empresa (você vira gestor e escolhe o nicho) ou se foi convidado.
 - **Preferências por pessoa:** foto, tema e ajustes não passam mais de uma conta para outra no mesmo aparelho.
 - **Vários responsáveis:** ao criar tarefa o gestor/supervisor marca uma ou mais pessoas (ou "Todos"). O sistema cria uma tarefa para cada uma, cada qual com seu próprio andamento, tempo e aceite.
+- **Tour automático:** abre sozinho no primeiro acesso de cada pessoa (dá para pular); o botão "?" reabre quando quiser. O botão pode ser arrastado e gruda em qualquer borda (esquerda, direita, topo ou base).
+- **Filtros de múltipla escolha e campos clicáveis:** em Tarefas e Relatórios dá para combinar situação, responsável, equipe, departamento e campos de lista. Tocar no nome da pessoa, equipe, departamento ou valor de campo no cartão aplica o filtro.
+- **Duplicar tarefa:** regra em Configurações → "Funcionário pode duplicar tarefas".
+- **Personalizar o visual:** temas prontos, foto ou degradê de fundo (com clareamento e desfoque), transparência e cor das janelas, cor da barra e da página e arredondamento. Cada pessoa tem o seu.
 - Rode o `atualizar-banco.sql` no Supabase (pode repetir sem problema).
 
 ## Arquivos

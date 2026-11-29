@@ -5,8 +5,8 @@
 
   var S = A.S = {
     me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], recurring: [], ready: {}, detail: null,
-    view: 'tarefas', f: { q: '', status: 'all', period: 'month' }, dash: { period: 'week', group: 'owner' },
-    rep: { from: '', to: '', group: 'owner' }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
+    view: 'tarefas', f: { q: '', status: [], who: [], team: [], dept: [], cf: {}, period: 'month' }, dash: { period: 'week', group: 'owner' },
+    rep: { from: '', to: '', group: 'owner', f: { status: [], who: [], team: [], dept: [], cf: {} } }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
   };
   A.roster = function () {
     var r = S.members.map(function (m) { return { id: m.uid, name: m.name || m.email, login: true, role: m.role, dept: m.dept || '' }; })
@@ -24,12 +24,12 @@
   A.myDept = function () { return (S.me && S.me.dept) || ''; };
   A.deptName = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return d ? d.name : ''; };
   A.deptShare = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return !!(d && d.share); };
-  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empEdit: true, empDelete: false, empDash: false, empReports: true };
+  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empEdit: true, empDup: true, empDelete: false, empDash: false, empReports: true };
   A.adv = function () { return !(S.ws.rules && S.ws.rules.mode === 'comum'); };
   A.deptsOn = function () { return A.adv() && S.departments.length > 0; };
   A.rules = function () {
     var r = Object.assign({}, A.RULES, S.ws.rules || {});
-    if (!A.adv()) { r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.empEdit = true; r.empDash = true; r.empReports = true; }
+    if (!A.adv()) { r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.empEdit = true; r.empDup = true; r.empDash = true; r.empReports = true; }
     return r;
   };
   A.canSee = function (t) {
@@ -44,6 +44,7 @@
   A.canManage = function (t) { return A.isGestor() || !!(A.isSup() && A.myDept() && t.deptId === A.myDept()); };
   A.canEdit = function (t) { return A.canManage(t) || t.createdBy === S.me.uid || t.assignedTo === S.me.uid; };
   A.canEditTask = function (t) { return A.canManage(t) || (A.canEdit(t) && A.rules().empEdit !== false && !t.lockEmp); };
+  A.canDup = function (t) { return A.canCreate() && (A.isGestor() || A.isSup() || A.rules().empDup !== false); };
   A.canDelete = function (t) { return A.canManage(t) || (t.createdBy === S.me.uid && !!A.rules().empDelete); };
   A.canCreate = function () { return A.isGestor() || A.isSup() || !!A.rules().empCreate; };
   A.needsReview = function (t) { return !!A.rules().requireApproval && !A.canManage(t); };
@@ -149,10 +150,45 @@
 
   /* ---------- Tarefas ---------- */
   var RANK = { running: 0, paused: 1, review: 2, todo: 3, done: 4 };
+  /* ---------- Filtros de múltipla escolha ---------- */
+  A.matchF = function (t, F) {
+    if (F.who && F.who.length && F.who.indexOf(t.assignedTo || '_none') < 0) return false;
+    if (F.team && F.team.length && F.team.indexOf(t.teamId || '_none') < 0) return false;
+    if (F.dept && F.dept.length && F.dept.indexOf(t.deptId || '_none') < 0) return false;
+    for (var id in (F.cf || {})) { var vs = F.cf[id]; if (!vs || !vs.length) continue; var f = S.fields.filter(function (x) { return x.id === id; })[0]; if (f && vs.indexOf(String(A.cfVal(t, f) || '_none')) < 0) return false; }
+    return true;
+  };
+  A.fCount = function (F) { var n = (F.who || []).length + (F.team || []).length + (F.dept || []).length + (F.status || []).length; for (var k in (F.cf || {})) n += (F.cf[k] || []).length; return n; };
+  A.fGroups = function (withStatus) {
+    var G = [], gest = A.isGestor(), sup = A.isSup() && A.myDept();
+    if (withStatus) G.push({ k: 'status', t: 'Situação', o: [['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas'], ['late', 'Fora do prazo']] });
+    if (gest || sup) { var R = A.roster().filter(function (r) { return gest || r.dept === A.myDept() || r.id === S.me.uid; }); if (R.length) G.push({ k: 'who', t: 'Responsável', o: R.map(function (r) { return [r.id, r.name]; }).concat([['_none', 'Sem responsável']]) }); }
+    var T = S.teams.filter(function (x) { return gest || !sup || x.deptId === A.myDept(); }); if (T.length) G.push({ k: 'team', t: 'Equipe', o: T.map(function (x) { return [x.id, x.name]; }) });
+    if (A.deptsOn() && gest && S.departments.length) G.push({ k: 'dept', t: 'Departamento', o: S.departments.map(function (x) { return [x.id, x.name]; }) });
+    S.fields.forEach(function (f) { if (f.type === 'list' && (f.options || []).length) G.push({ k: 'cf:' + f.id, t: f.name, o: f.options.map(function (o) { return [o, o]; }) }); });
+    return G;
+  };
+  A.fSel = function (F, k) { return k.indexOf('cf:') === 0 ? ((F.cf || {})[k.slice(3)] || []) : (F[k] || []); };
+  A.fPanel = function (sc, F, withStatus) {
+    var G = A.fGroups(withStatus);
+    if (!G.length) return '<div class="card"><p class="sub">Ainda não há o que filtrar. Cadastre equipes, pessoas ou campos de lista.</p></div>';
+    return '<div class="card fpanel">' + G.map(function (g) {
+      var sel = A.fSel(F, g.k);
+      return '<div class="fgrp"><div class="fg-t">' + esc(g.t) + (sel.length ? ' <span class="ct">' + sel.length + '</span>' : '') + '</div><div class="fg-o">' + g.o.map(function (o) {
+        return '<button type="button" class="chip-btn" data-act="fl-tog" data-sc="' + sc + '" data-k="' + esc(g.k) + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (sel.indexOf(o[0]) >= 0) + '">' + esc(o[1]) + '</button>';
+      }).join('') + '</div></div>';
+    }).join('') + '<div class="row"><button type="button" class="btn sm" data-act="fl-clear" data-sc="' + sc + '">Limpar filtros</button></div></div>';
+  };
+  A.fChips = function (sc, F, withStatus) {
+    var out = '', G = A.fGroups(withStatus);
+    G.forEach(function (g) { A.fSel(F, g.k).forEach(function (v) { var o = g.o.filter(function (x) { return x[0] === v; })[0]; if (o) out += '<button type="button" class="chip-btn on-x" data-act="fl-tog" data-sc="' + sc + '" data-k="' + esc(g.k) + '" data-v="' + esc(v) + '" aria-label="Remover filtro ' + esc(o[1]) + '"><span class="muted">' + esc(g.t) + ':</span> ' + esc(o[1]) + ' ×</button>'; }); });
+    return out ? '<div class="chips-row fchips">' + out + '</div>' : '';
+  };
   A.taskBase = function () {
     var q = (S.f.q || '').toLowerCase().trim();
     return S.tasks.filter(function (t) {
       if (!A.inPeriod(t, S.f.period)) return false;
+      if (!A.matchF(t, S.f)) return false;
       if (!q) return true;
       var hay = [t.title, t.why, t.how, t.assignedName, t.teamName, t.result].concat(S.fields.map(function (f) { return A.cfVal(t, f); })).join(' ').toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -172,16 +208,16 @@
     var pillCls = st === 'running' ? 'run' : st === 'paused' || st === 'review' ? 'warn' : st === 'done' ? 'ok' : '';
     var nCom = S.comments.filter(function (c) { return c.taskId === t.id; }).length, ck = t.checklist || [], ckDone = ck.filter(function (i) { return i.done; }).length;
     var h = '<article class="card task st-' + st + ' dl-' + d.k + (S.focus === t.id ? ' focus' : '') + '" id="t-' + id + '">';
-    h += '<div class="t-top"><div style="min-width:0"><h3>' + esc(t.title) + '</h3><div class="chips"><span class="pill ' + pillCls + '">' + A.STATUS[st] + '</span>' + (t.teamName ? '<span class="pill cf">' + ic('team') + ' <b>' + esc(t.teamName) + '</b></span>' : '') + (t.deptName ? '<span class="pill cf">' + ic('building') + ' <b>' + esc(t.deptName) + '</b></span>' : '');
+    h += '<div class="t-top"><div style="min-width:0"><h3>' + esc(t.title) + '</h3><div class="chips"><span class="pill ' + pillCls + '">' + A.STATUS[st] + '</span>' + (t.teamName ? '<button type="button" class="pill cf lnk" data-act="fl-add" data-k="team" data-v="' + esc(t.teamId || '_none') + '" title="Filtrar por esta equipe">' + ic('team') + ' <b>' + esc(t.teamName) + '</b></button>' : '') + (t.deptName ? '<button type="button" class="pill cf lnk" data-act="fl-add" data-k="dept" data-v="' + esc(t.deptId || '_none') + '" title="Filtrar por este departamento">' + ic('building') + ' <b>' + esc(t.deptName) + '</b></button>' : '');
     if (t.accept === 'pending' && st === 'todo') h += '<span class="pill warn">Aguardando aceite</span>';
     if (t.accept === 'refused' && st === 'todo') h += '<span class="pill bad">Recusada</span>';
     if (t.returned && st === 'paused') h += '<span class="pill warn">Devolvida</span>';
     if (d.k !== 'none' || (st !== 'done' && st !== 'review')) h += '<span class="pill ' + d.cls + '">' + (d.cls === 'bad' || d.cls === 'warn' ? ic('alert') : '') + esc(d.label) + '</span>';
     if (ck.length) h += '<span class="pill">' + ic('checklist') + ' ' + ckDone + '/' + ck.length + '</span>';
     if (nCom) h += '<span class="pill">' + ic('chat') + ' ' + nCom + '</span>';
-    S.fields.forEach(function (f) { var v = A.cfVal(t, f); if (v) h += '<span class="pill cf">' + esc(f.name) + ': <b>' + esc(v) + '</b></span>'; });
+    S.fields.forEach(function (f) { var v = A.cfVal(t, f); if (v) h += (f.type === 'list' ? '<button type="button" class="pill cf lnk" data-act="fl-add" data-k="cf:' + esc(f.id) + '" data-v="' + esc(v) + '" title="Filtrar por este valor">' : '<span class="pill cf">') + esc(f.name) + ': <b>' + esc(v) + '</b>' + (f.type === 'list' ? '</button>' : '</span>'); });
     h += '</div></div>' + timerHtml(t, now) + '</div>';
-    h += '<div class="meta"><span>' + ic('user') + ' <b>' + esc(t.assignedName || 'Sem responsável') + '</b></span><span>' + A.weekday(t.date) + ', ' + A.fmtDate(t.date) + '</span>' +
+    h += '<div class="meta">' + ((A.isGestor() || A.isSup()) ? '<button type="button" class="lnk meta-l" data-act="fl-add" data-k="who" data-v="' + esc(t.assignedTo || '_none') + '" title="Filtrar por esta pessoa"><span>' + ic('user') + ' <b>' + esc(t.assignedName || 'Sem responsável') + '</b></span></button>' : '<span>' + ic('user') + ' <b>' + esc(t.assignedName || 'Sem responsável') + '</b></span>') + '<span>' + A.weekday(t.date) + ', ' + A.fmtDate(t.date) + '</span>' +
       (t.pStart || t.pEnd || A.multiDay(t) ? '<span>Previsto <b class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</b></span>' : '') +
       (A.startedAt(t) ? '<span>Iniciou <b class="num">' + A.fmtTime(A.startedAt(t)) + '</b></span>' : '') +
       (t.doneAt ? '<span>Terminou <b class="num">' + A.fmtTime(t.doneAt) + '</b></span>' : '') +
@@ -209,7 +245,7 @@
     h += '<button class="btn sm ghost" data-act="detail" data-id="' + id + '">' + ic('chat') + 'Detalhes</button><span class="sp"></span>';
     if (S.confirmDel === t.id) h += '<span class="muted">Excluir?</span><button class="btn danger solid sm" data-act="del-yes" data-id="' + id + '">Sim</button><button class="btn sm" data-act="del-no">Não</button>';
     else {
-      if (A.canCreate()) h += '<button class="icon-btn" data-act="dup" data-id="' + id + '" title="Duplicar" aria-label="Duplicar">' + ic('copy') + '</button>';
+      if (A.canDup(t)) h += '<button class="icon-btn" data-act="dup" data-id="' + id + '" title="Duplicar" aria-label="Duplicar">' + ic('copy') + '</button>';
       if (A.canEditTask(t)) h += '<button class="icon-btn" data-act="edit" data-id="' + id + '" title="Editar" aria-label="Editar">' + ic('edit') + '</button>';
       if (A.canDelete(t)) h += '<button class="icon-btn" data-act="del" data-id="' + id + '" title="Excluir" aria-label="Excluir">' + ic('trash') + '</button>';
     }
@@ -266,13 +302,12 @@
     return h + '<div class="foot"><button type="button" class="btn" data-act="m-close">Fechar</button></div>';
   };
   A.tasksListHtml = function (now) {
-    var base = A.taskBase(), f = S.f.status;
+    var base = A.taskBase(), f = S.f.status || [];
     var cnt = { all: base.length, todo: 0, running: 0, paused: 0, review: 0, done: 0, late: 0 };
     base.forEach(function (t) { cnt[t.status]++; var k = A.dl(t, now).k; if (k === 'overdue' || k === 'done-late' || k === 'late-start') cnt.late++; });
     var list = base.filter(function (t) {
-      if (f === 'all') return !(A.prefs.hideDone && t.status === 'done');
-      if (f === 'late') { var k = A.dl(t, now).k; return k === 'overdue' || k === 'done-late' || k === 'late-start'; }
-      return t.status === f;
+      if (!f.length) return !(A.prefs.hideDone && t.status === 'done');
+      return f.some(function (s) { if (s === 'late') { var k = A.dl(t, now).k; return k === 'overdue' || k === 'done-late' || k === 'late-start'; } return t.status === s; });
     });
     list.sort(function (a, b) {
       if (RANK[a.status] !== RANK[b.status]) return RANK[a.status] - RANK[b.status];
@@ -280,10 +315,10 @@
       return (a.date + (a.pStart || '99')) < (b.date + (b.pStart || '99')) ? -1 : 1;
     });
     var chips = [['all', 'Todas'], ['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas'], ['late', 'Fora do prazo']];
-    var h = '<div class="chips-row" id="t-chips">' + chips.map(function (c) { return '<button class="chip-btn" data-act="t-status" data-s="' + c[0] + '" aria-pressed="' + (f === c[0]) + '">' + c[1] + ' <span class="ct">' + cnt[c[0]] + '</span></button>'; }).join('') + '</div>';
+    var h = '<div class="chips-row" id="t-chips">' + chips.map(function (c) { return '<button class="chip-btn" data-act="t-status" data-s="' + c[0] + '" aria-pressed="' + (c[0] === 'all' ? !f.length : f.indexOf(c[0]) >= 0) + '">' + c[1] + ' <span class="ct">' + cnt[c[0]] + '</span></button>'; }).join('') + '</div>';
     if (!list.length) {
-      h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou a situação.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
-    } else if (A.adv() && A.prefs.layout === 'board' && f === 'all') {
+      h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou os filtros.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
+    } else if (A.adv() && A.prefs.layout === 'board' && !f.length) {
       var cols = [['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas']];
       h += '<div class="board">' + cols.map(function (c) {
         var L = list.filter(function (t) { return t.status === c[0]; });
@@ -296,9 +331,9 @@
     var per = [['today', 'Hoje'], ['week', '7 dias'], ['month', 'Este mês'], ['all', 'Tudo']];
     return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div>' + '<div class="row">' + (A.canView('rotinas') ? '<a class="btn" href="#rotinas">' + ic('repeat') + 'Rotinas</a>' : '') + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div></div>' +
       '<div class="toolbar"><div class="search">' + ic('search') + '<input type="search" id="t-q" placeholder="Buscar tarefa, pessoa, tipo…" value="' + esc(S.f.q) + '" aria-label="Buscar"></div>' +
-      (A.adv() ? '<div class="seg" id="t-lay"><button data-act="lay" data-v="list" aria-pressed="' + (A.prefs.layout !== 'board') + '">' + ic('tasks') + 'Lista</button><button data-act="lay" data-v="board" aria-pressed="' + (A.prefs.layout === 'board') + '">' + ic('board') + 'Quadro</button></div>' : '') +
+      '<button type="button" class="btn" id="t-flt" data-act="fl-open" aria-expanded="' + !!S.fOpen + '">' + ic('filter') + 'Filtros' + (A.fCount({ who: S.f.who, team: S.f.team, dept: S.f.dept, cf: S.f.cf }) ? ' <span class="ct">' + A.fCount({ who: S.f.who, team: S.f.team, dept: S.f.dept, cf: S.f.cf }) + '</span>' : '') + '</button>' + (A.adv() ? '<div class="seg" id="t-lay"><button data-act="lay" data-v="list" aria-pressed="' + (A.prefs.layout !== 'board') + '">' + ic('tasks') + 'Lista</button><button data-act="lay" data-v="board" aria-pressed="' + (A.prefs.layout === 'board') + '">' + ic('board') + 'Quadro</button></div>' : '') +
       '<div class="seg" id="t-per">' + per.map(function (p) { return '<button data-act="t-per" data-p="' + p[0] + '" aria-pressed="' + (S.f.period === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
-      '<div id="t-list">' + A.tasksListHtml(now) + '</div>';
+      (S.fOpen ? A.fPanel('f', S.f, false) : '') + A.fChips('f', S.f, false) + '<div id="t-list">' + A.tasksListHtml(now) + '</div>';
   };
 
   /* ---------- Dashboard ---------- */
@@ -354,7 +389,8 @@
   /* ---------- Relatórios ---------- */
   A.repTasks = function () {
     var f = S.rep.from, t = S.rep.to;
-    return S.tasks.filter(function (x) { return (!f || x.date >= f) && (!t || x.date <= t); });
+    var F = S.rep.f || {};
+    return S.tasks.filter(function (x) { return (!f || x.date >= f) && (!t || x.date <= t) && A.matchF(x, F) && (!(F.status || []).length || F.status.some(function (s) { return s === 'late' ? ['overdue', 'done-late', 'late-start'].indexOf(A.dl(x, Date.now()).k) >= 0 : x.status === s; })); });
   };
   A.reportHtml = function (now) {
     if (!S.rep.from) { var td = A.today(); S.rep.from = td.slice(0, 8) + '01'; S.rep.to = td; }
@@ -364,7 +400,8 @@
     var h = '<div class="page-h"><div><h1>Relatórios</h1><p>Resumo padronizado por período, com exportação para Excel.</p></div><div class="row"><button class="btn primary" data-act="xlsx">' + ic('download') + 'Exportar Excel</button><button class="btn" data-act="csv">CSV</button></div></div>';
     h += '<div class="card" style="margin-bottom:14px"><div class="grid3"><div class="fld"><label class="lab" for="r-from">De</label><input type="date" id="r-from" value="' + S.rep.from + '"></div><div class="fld"><label class="lab" for="r-to">Até</label><input type="date" id="r-to" value="' + S.rep.to + '"></div>' +
       '<div class="fld"><label class="lab" for="r-group">Agrupar por</label><select id="r-group">' + keys.map(function (k) { return '<option value="' + esc(k[0]) + '"' + (key === k[0] ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select></div></div></div>';
-    if (!list.length) return h + '<div class="empty"><h3>Nenhuma tarefa neste período</h3><p>Ajuste as datas acima.</p></div>';
+    h += '<div class="row" style="margin:-4px 0 10px"><button type="button" class="btn" data-act="fl-open" data-sc="rep" aria-expanded="' + !!S.repFOpen + '">' + ic('filter') + 'Filtros' + (A.fCount(S.rep.f) ? ' <span class="ct">' + A.fCount(S.rep.f) + '</span>' : '') + '</button></div>' + (S.repFOpen ? A.fPanel('rep', S.rep.f, true) : '') + A.fChips('rep', S.rep.f, true);
+    if (!list.length) return h + '<div class="empty"><h3>Nenhuma tarefa com esses filtros</h3><p>Ajuste as datas ou os filtros acima.</p></div>';
     if (A.adv() && (A.isGestor() || A.isSup())) h += A.perfHtml(list, now);
     h += '<h3 class="sec-t">Resumo por ' + esc(label.toLowerCase()) + '</h3><div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>' + esc(label) + '</th><th>Tarefas</th><th>Concluídas</th><th>Trabalhado</th><th>Parado</th><th>Média/concluída</th><th>Fora do prazo</th><th>No prazo</th></tr></thead><tbody>';
     var T = { n: 0, done: 0, w: 0, p: 0, late: 0, ok: 0, dw: 0 };
@@ -512,6 +549,22 @@
   function sw(key, title, desc) {
     return '<div class="setting"><div class="tx"><b>' + title + '</b><span>' + desc + '</span></div><label class="switch"><input type="checkbox" data-pref="' + key + '"' + (A.prefs[key] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><i></i></label></div>';
   }
+  A.lookHtml = function () {
+    var p = A.prefs, hasImg = !!p.bgImg, sel = p.bgPreset || '';
+    var rg = function (k, lab, desc, min, max, def, unit) { var v = p[k] == null ? def : p[k]; return '<div class="setting"><div class="tx"><b>' + lab + '</b><span>' + desc + '</span></div><div class="ctl rng"><input type="range" data-pref="' + k + '" min="' + min + '" max="' + max + '" value="' + v + '" aria-label="' + lab + '"><span class="num" id="rv-' + k + '">' + v + unit + '</span></div></div>'; };
+    var cl = function (k, lab, desc, def) { var v = /^#[0-9a-f]{6}$/i.test(p[k]) ? p[k] : def; return '<div class="setting"><div class="tx"><b>' + lab + '</b><span>' + desc + '</span></div><div class="ctl"><input type="color" data-pref="' + k + '" value="' + v + '" aria-label="' + lab + '">' + (p[k] ? '<button class="btn sm" data-act="look-reset" data-k="' + k + '">Padrão</button>' : '') + '</div></div>'; };
+    return '<section class="card"><h3>Personalizar o visual</h3><p class="sub" style="margin-bottom:8px">Temas prontos</p><div class="look-row">' +
+      A.LOOKS.map(function (l, i) { return '<button type="button" class="look" data-act="look-preset" data-i="' + i + '" aria-pressed="' + (p.accent === l.c && sel === l.bg && !hasImg) + '"><i style="background:' + (l.bg ? A.BG[l.bg] : l.c) + '"></i>' + l.n + '</button>'; }).join('') + '</div>' +
+      '<p class="sub" style="margin-bottom:6px">Fundo</p><div class="look-row"><button type="button" class="look" data-act="bg-set" data-v="" aria-pressed="' + (!hasImg && !sel) + '"><i style="background:var(--bg)"></i>Sem fundo</button>' +
+      Object.keys(A.BG).map(function (k) { return '<button type="button" class="look" data-act="bg-set" data-v="' + k + '" aria-pressed="' + (!hasImg && sel === k) + '"><i style="background:' + A.BG[k] + '"></i>' + A.BG_NAMES[k] + '</button>'; }).join('') +
+      '<label class="look" for="bg-file" style="cursor:pointer"><i style="display:grid;place-items:center;background:var(--surface2)' + (hasImg ? ';background-image:url(' + "'" + esc(p.bgImg) + "'" + ')' : '') + '">' + (hasImg ? '' : ic('camera')) + '</i>' + (hasImg ? 'Sua foto' : 'Usar foto') + '</label><input type="file" id="bg-file" accept="image/*" hidden>' +
+      (hasImg ? '<button type="button" class="look" data-act="bg-set" data-v=""><i style="display:grid;place-items:center;background:var(--surface2)">' + ic('trash') + '</i>Remover foto</button>' : '') + '</div>' +
+      ((hasImg || sel) ? rg('bgDim', 'Clarear / escurecer o fundo', 'Ajuda a ler o texto sobre a imagem', 0, 85, 30, '%') + rg('bgBlur', 'Desfoque do fundo', 'Suaviza a foto', 0, 20, 0, 'px') : '') +
+      rg('glass', 'Transparência das janelas', '100% = sólidas; menos deixa o fundo aparecer', 40, 100, (hasImg || sel) ? 88 : 100, '%') +
+      cl('cardColor', 'Cor das janelas e cartões', 'Fundo dos cartões e janelas', '#FFFFFF') + cl('barColor', 'Cor da barra superior', 'Padrão: cor de destaque', p.accent || '#0A7C86') + cl('pageColor', 'Cor do fundo da página', 'Aparece quando não há foto', '#F3F6F7') +
+      rg('radius', 'Arredondamento dos cantos', 'De retos a bem redondos', 6, 24, 14, 'px') +
+      '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="look-reset" data-k="all">Restaurar visual padrão</button></div></section>';
+  };
   var SWATCH = ['#0A7C86', '#2563EB', '#7C3AED', '#DB2777', '#EA580C', '#16A34A', '#334155'];
   A.settingsHtml = function () {
     var p = A.prefs, g = A.isGestor();
@@ -520,6 +573,7 @@
       '<div class="setting"><div class="tx"><b>Cor de destaque</b><span>Cabeçalho e botões principais</span></div><div class="ctl"><div class="swatches">' + SWATCH.map(function (c) { return '<button class="sw" style="background:' + c + '" data-act="pref" data-k="accent" data-v="' + c + '" aria-pressed="' + (p.accent.toLowerCase() === c.toLowerCase()) + '" aria-label="Cor ' + c + '"></button>'; }).join('') + '</div><input type="color" data-pref="accent" value="' + esc(p.accent) + '" aria-label="Escolher outra cor"></div></div>' +
       '<div class="setting"><div class="tx"><b>Cor do botão de notificações</b><span>Padrão: branco</span></div><div class="ctl"><input type="color" data-pref="bell" value="' + esc(p.bell) + '" aria-label="Cor do sino"><button class="btn sm" data-act="pref" data-k="bell" data-v="#FFFFFF">Branco</button></div></div>' +
       sw('compact', 'Modo compacto', 'Menos espaço entre os itens — cabe mais na tela') + '</section>';
+    h += A.lookHtml();
     h += '<section class="card"><h3>Notificações</h3><div class="setting"><div class="tx"><b>Avisar antes do prazo</b><span>Tarefa aparece como “vencendo” neste tempo</span></div><select data-pref="warnMin" style="width:auto">' + [5, 10, 15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (p.warnMin === m ? ' selected' : '') + '>' + (m >= 60 ? m / 60 + ' h' : m + ' min') + '</option>'; }).join('') + '</select></div>' +
       '<div class="setting"><div class="tx"><b>Avisos do navegador</b><span id="perm-txt">' + A.permText() + '</span></div><button class="btn sm" data-act="n-perm">' + (p.browserNotify ? 'Desligar' : 'Ativar') + '</button></div>' +
       sw('sound', 'Som ao receber aviso', 'Um “bip” curto quando algo atrasar ou estiver vencendo') + '</section>';
@@ -533,7 +587,7 @@
       if (A.adv()) h += '<section class="card"><h3>Regras e permissões</h3><p class="sub" style="margin-bottom:6px">Gestor vê tudo. Supervisor vê o departamento dele. Funcionário vê só o que é dele (ou do departamento, se você marcar isso no departamento).</p>' + rsw('empDash', 'Funcionário vê o Dashboard', 'Desligado: a aba Dashboard some para funcionários') + rsw('empReports', 'Funcionário vê Relatórios', 'Mostra só as tarefas que ele pode ver') + rsw('requireAccept', 'Responsável precisa aceitar', 'Quem recebe a tarefa escolhe Aceitar ou Recusar (com motivo) antes de iniciar') +
         rsw('requireApproval', 'Conferência ao concluir', 'Quando um funcionário conclui, a tarefa vai para “Em conferência” e o gestor/supervisor aprova ou devolve') +
         rsw('dateJustify', 'Justificar mudança de prazo', 'Funcionário precisa explicar ao alterar a data ou hora do prazo (fica no histórico)') +
-        rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empEdit', 'Funcionário pode editar tarefas', 'Desligado: ele só inicia, pausa, conclui, marca o checklist, comenta e anexa fotos; título, prazo e demais campos ficam com gestor e supervisor') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
+        rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empEdit', 'Funcionário pode editar tarefas', 'Desligado: ele só inicia, pausa, conclui, marca o checklist, comenta e anexa fotos; título, prazo e demais campos ficam com gestor e supervisor') + rsw('empDup', 'Funcionário pode duplicar tarefas', 'Desligado: só gestor e supervisor duplicam') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
       h += '<section class="card"><h3>Motivos de pausa</h3><p class="sub" style="margin-bottom:10px">Lista que aparece quando alguém pausa uma tarefa. Os relatórios somam o tempo parado por motivo. Há sempre a opção “Outro motivo” para texto livre.</p><div class="opts">' + (A.pauseReasons().length ? A.pauseReasons().map(function (o, j) { return '<span class="opt">' + esc(o) + '<button data-act="pr-del" data-j="' + j + '" aria-label="Remover ' + esc(o) + '">' + ic('x') + '</button></span>'; }).join('') : '<span class="sub">Nenhum motivo — só “Outro motivo”.</span>') + '</div>' +
         '<form class="add-opt" data-form="pr-add"><input type="text" maxlength="60" placeholder="Novo motivo… ex.: Aguardando peça" aria-label="Novo motivo de pausa"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' +
         (Array.isArray(S.ws.pauseReasons) ? '<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="pr-reset">Restaurar lista padrão</button></div>' : '') + '</section>';
