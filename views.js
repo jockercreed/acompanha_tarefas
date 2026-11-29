@@ -68,17 +68,27 @@
       '<h1>O que está sendo feito, como e por quê.</h1><p>Acompanhe cada tarefa do dia, com responsável, prazo, pausas e tempo real — e receba o resumo em relatórios prontos.</p>' +
       '<ul><li>' + ic('check') + 'Avisos de tarefas fora do prazo</li><li>' + ic('check') + 'Campos personalizados do seu jeito</li><li>' + ic('check') + 'Exporta para Excel quando quiser</li></ul></section>' +
       '<section class="auth-form"><form class="auth-card" id="auth-form" novalidate>';
+    if (up && !S.authType) {
+      var ct = function (t, ico, ttl, d) { return '<button type="button" class="type-card" data-act="auth-type" data-t="' + t + '"><span class="tc-i">' + ic(ico) + '</span><span class="tc-t"><b>' + ttl + '</b><small>' + d + '</small></span></button>'; };
+      h += '<div><h2>Criar conta</h2><p class="sub">Para que você vai usar o ' + esc(A.appName) + '?</p></div><div class="type-list">' +
+        ct('personal', 'check', 'Uso pessoal', 'Suas tarefas do dia a dia, simples e sem burocracia.') +
+        ct('company', 'team', 'Para uma empresa', 'Você será o gestor: equipe, departamentos, regras e relatórios.') +
+        (DB.mode === 'supabase' ? ct('invited', 'plus', 'Fui convidado', 'Entre na empresa que te convidou usando o e-mail do convite.') : '') +
+        '</div><div class="row"><button type="button" class="link" data-act="auth-mode" data-m="in">Já tenho conta</button></div></form></section>';
+      return h;
+    }
     h += '<div><h2>' + (up ? 'Criar conta' : reset ? 'Recuperar senha' : 'Entrar') + '</h2><p class="sub">' +
-      (up ? (DB.mode === 'supabase' ? 'Primeira vez? Informe o nome da empresa e você vira o gestor. Foi convidado? Deixe a empresa em branco e use o e-mail do convite.' : 'Você será o gestor e poderá cadastrar sua equipe depois.') : reset ? 'Enviaremos um link para o seu e-mail.' : 'Use seu e-mail e senha para acessar.') + '</p></div>';
+      (up ? (S.authType === 'personal' ? 'Conta pessoal: só você usa, sem equipe nem regras de empresa.' : S.authType === 'invited' ? 'Use o mesmo e-mail que recebeu o convite e escolha a sua senha.' : 'Informe o nome da empresa: você será o gestor e cadastra a equipe depois.') : reset ? 'Enviaremos um link para o seu e-mail.' : 'Use seu e-mail e senha para acessar.') + '</p></div>';
     if (demo) h += '<div class="demo-note"><b>Modo demonstração.</b> Os dados ficam só neste navegador. Para uso real, configure o Supabase (veja o LEIA-ME).</div>';
-    if (up) h += '<div class="fld"><label class="lab" for="a-company">' + (DB.mode === 'supabase' ? 'Nome da empresa <span class="muted" style="font-weight:500">(em branco se foi convidado)</span>' : 'Nome da empresa') + '</label><input type="text" id="a-company" autocomplete="organization" placeholder="Ex.: Fibra Rápida Telecom"></div>' +
-      '<div class="fld"><label class="lab" for="a-name">Seu nome</label><input type="text" id="a-name" autocomplete="name"></div>';
+    if (up && S.authType === 'company') h += '<div class="fld"><label class="lab" for="a-company">' + (DB.mode === 'supabase' ? 'Nome da empresa <span class="muted" style="font-weight:500">(em branco se foi convidado)</span>' : 'Nome da empresa') + '</label><input type="text" id="a-company" autocomplete="organization" placeholder="Ex.: Fibra Rápida Telecom"></div>';
+    if (up) h += '<div class="fld"><label class="lab" for="a-name">Seu nome</label><input type="text" id="a-name" autocomplete="name"></div>';
     h += '<div class="fld"><label class="lab" for="a-email">E-mail</label><input type="email" id="a-email" autocomplete="email" inputmode="email"></div>';
     if (!reset) h += '<div class="fld"><label class="lab" for="a-pw">Senha</label><div class="pw"><input type="password" id="a-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '"' + (up ? ' placeholder="Mínimo 6 caracteres"' : '') + '><button type="button" class="icon-btn" data-act="pw-eye" aria-label="Mostrar senha">' + ic('eye') + '</button></div></div>';
     h += '<p class="err" id="a-err" role="alert">' + esc(msg || '') + '</p>';
     h += '<button class="btn primary block" type="submit"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Aguarde…' : up ? 'Criar conta' : reset ? 'Enviar link' : 'Entrar') + '</button>';
     h += '<div class="row" style="justify-content:space-between">';
-    if (up || reset) h += '<button type="button" class="link" data-act="auth-mode" data-m="in">Já tenho conta</button>';
+    if (up) h += '<button type="button" class="link" data-act="auth-type" data-t="">← Voltar</button><button type="button" class="link" data-act="auth-mode" data-m="in">Já tenho conta</button>';
+    else if (reset) h += '<button type="button" class="link" data-act="auth-mode" data-m="in">Já tenho conta</button>';
     else h += '<button type="button" class="link" data-act="auth-mode" data-m="up">Criar conta</button><button type="button" class="link" data-act="auth-mode" data-m="reset">Esqueci a senha</button>';
     h += '</div></form></section>';
     return h;

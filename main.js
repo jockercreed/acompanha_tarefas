@@ -127,6 +127,10 @@
   }
   function seedDefaults() {
     if (seeding || !A.isGestor() || S.ws.seeded || S.fields.length) { if (A.isGestor() && !S.ws.seeded && S.fields.length) DB.saveWs(S.wid, { seeded: true }); return; }
+    if (!(S.ws.rules && S.ws.rules.niche) && localStorage.getItem('ft_newkind') === 'personal') {
+      if (nicheAsked) return; nicheAsked = true; try { localStorage.removeItem('ft_newkind'); } catch (e) { }
+      applyNiche('geral', true).then(function () { setMode('comum', true); }).catch(fail); return;
+    }
     if (!(S.ws.rules && S.ws.rules.niche)) { if (!nicheAsked && S.ready.ws && S.ready.fields) { nicheAsked = true; setTimeout(function () { nicheModal(true); }, 500); } return; }
     seeding = true;
     Promise.all(DEFAULT_FIELDS.map(function (f, i) { return DB.save(S.wid, 'fields', Object.assign({ id: A.newId(), order: i }, f)); }))
@@ -136,6 +140,7 @@
   function start(user, p) {
     if (started && S.me && S.me.uid === user.uid) return;
     teardown();
+    try { if (localStorage.getItem('ft_prefs_uid') !== user.uid) { var keepTheme = { theme: A.prefs.theme, accent: A.prefs.accent, confirm: A.prefs.confirm }; Object.keys(A.prefs).forEach(function (k) { delete A.prefs[k]; }); Object.assign(A.prefs, A.DEFAULT_PREFS, keepTheme); localStorage.setItem('ft_prefs', JSON.stringify(A.prefs)); localStorage.setItem('ft_prefs_uid', user.uid); A.applyTheme(); } } catch (e) { }
     S.me = { uid: user.uid, name: p.name, email: p.email || user.email, role: p.role, dept: p.dept || '' }; S.wid = p.wid; S.ready = {}; prefsLoaded = false;
     var done = function (k) { return function (v) { S[k] = v; S.ready[k] = 1; changed(); }; };
     unsub = DB.listen(p.wid, {
@@ -156,7 +161,7 @@
     });
     started = true;
   }
-  function teardown() { if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.recurring = []; S.del = null; lastLock = null; S.invites = []; S.ws = {}; S.ready = {}; }
+  function teardown() { nicheAsked = false; if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.recurring = []; S.del = null; lastLock = null; S.invites = []; S.ws = {}; S.ready = {}; }
 
   var shown = false;
   function changed() {
@@ -190,7 +195,12 @@
     if (mode !== 'reset' && !pw) { err.textContent = 'Digite sua senha.'; return; }
     btn.disabled = true; var old = btn.textContent; btn.textContent = 'Aguarde…';
     var p;
-    if (mode === 'up') p = DB.signUp({ company: v('a-company'), name: v('a-name'), email: email, pw: pw });
+    if (mode === 'up') {
+      var kind = S.authType || 'company', comp = kind === 'personal' ? (v('a-name').trim() ? 'Pessoal de ' + v('a-name').trim() : '') : kind === 'invited' ? '' : v('a-company');
+      if (kind === 'company' && !comp.trim()) { err.textContent = 'Digite o nome da empresa.'; btn.disabled = false; btn.textContent = old; return; }
+      try { if (kind === 'invited') localStorage.removeItem('ft_newkind'); else localStorage.setItem('ft_newkind', kind); } catch (e) { }
+      p = DB.signUp({ company: comp, name: v('a-name'), email: email, pw: pw });
+    }
     else if (mode === 'reset') p = Promise.resolve().then(function () { return DB.reset(email); }).then(function () { err.style.color = 'var(--ok)'; err.textContent = 'Pronto! Veja seu e-mail para redefinir a senha.'; });
     else p = DB.signIn(email, pw);
     Promise.resolve(p).then(function (r) { if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = (e && e.message) || 'Não foi possível entrar.'; })
@@ -603,11 +613,11 @@
     toast('Exemplos carregados');
   }
 
-  function setMode(m) {
+  function setMode(m, quiet) {
     var raw = Object.assign({}, S.ws.rules || {}), r = Object.assign({}, raw);
     if (m === 'comum') { r.prev = { requireApproval: A.rules().requireApproval, requireAccept: A.rules().requireAccept, dateJustify: A.rules().dateJustify }; r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.mode = 'comum'; }
     else { var pv = raw.prev || {}; r.requireApproval = pv.requireApproval !== undefined ? pv.requireApproval : true; r.requireAccept = pv.requireAccept !== undefined ? pv.requireAccept : true; r.dateJustify = pv.dateJustify !== undefined ? pv.dateJustify : true; r.mode = 'avancado'; }
-    DB.saveWs(S.wid, { rules: r }).then(function () { toast('Modo ' + (m === 'comum' ? 'Comum' : 'Avançado') + ' ativado'); gotoView('tarefas'); }).catch(fail);
+    DB.saveWs(S.wid, { rules: r }).then(function () { if (!quiet) { toast('Modo ' + (m === 'comum' ? 'Comum' : 'Avançado') + ' ativado'); gotoView('tarefas'); } }).catch(fail);
   }
 
   /* ================= Detalhes: checklist, fotos, comentários ================= */
@@ -726,7 +736,8 @@
       case 'm-close': askClose(); break;
       case 'hint': { var lb = el.closest('label'); var hp = lb && lb.nextElementSibling; if (hp && hp.classList.contains('hint')) hp.hidden = !hp.hidden; break; }
       case 'pw-eye': { var pw = $('#a-pw'); pw.type = pw.type === 'password' ? 'text' : 'password'; break; }
-      case 'auth-mode': S.authMode = el.getAttribute('data-m'); showAuth(); break;
+      case 'auth-mode': S.authMode = el.getAttribute('data-m'); S.authType = null; showAuth(); break;
+      case 'auth-type': S.authType = el.getAttribute('data-t') || null; showAuth(); break;
       case 'theme': A.savePrefs({ theme: A.isDark() ? 'light' : 'dark' }); render(); break;
       case 'bell': setNotif(!S.notifOpen); break;
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
