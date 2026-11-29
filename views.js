@@ -17,17 +17,19 @@
   A.isGestor = function () { return !!(S.me && S.me.role === 'gestor'); };
   A.DEFAULT_REASONS = ['Almoço', 'Falta de material', 'Aguardando cliente', 'Deslocamento', 'Problema no equipamento', 'Chuva / clima', 'Outra urgência'];
   A.pauseReasons = function () { return Array.isArray(S.ws.pauseReasons) ? S.ws.pauseReasons : A.DEFAULT_REASONS; };
+  A.photoOf = function (uid) { if (S.me && uid === S.me.uid && A.prefs.photo) return A.prefs.photo; var m = uid && S.members.filter(function (x) { return x.uid === uid; })[0]; return (m && m.prefs && m.prefs.photo) || ''; };
+  A.avHtml = function (name, uid, cls) { var ph = A.photoOf(uid); return '<span class="av' + (cls ? ' ' + cls : '') + '">' + (ph ? '<img src="' + esc(ph) + '" alt="">' : esc((name || '?').charAt(0).toUpperCase())) + '</span>'; };
   A.roleName = function (r) { return r === 'gestor' ? 'Gestor' : r === 'supervisor' ? 'Supervisor' : 'Funcionário'; };
   A.isSup = function () { return !!(S.me && S.me.role === 'supervisor'); };
   A.myDept = function () { return (S.me && S.me.dept) || ''; };
   A.deptName = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return d ? d.name : ''; };
   A.deptShare = function (id) { var d = id && S.departments.filter(function (x) { return x.id === id; })[0]; return !!(d && d.share); };
-  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empDelete: false, empDash: false, empReports: true };
+  A.RULES = { requireApproval: true, requireAccept: true, dateJustify: true, empCreate: true, empEdit: true, empDelete: false, empDash: false, empReports: true };
   A.adv = function () { return !(S.ws.rules && S.ws.rules.mode === 'comum'); };
   A.deptsOn = function () { return A.adv() && S.departments.length > 0; };
   A.rules = function () {
     var r = Object.assign({}, A.RULES, S.ws.rules || {});
-    if (!A.adv()) { r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.empDash = true; r.empReports = true; }
+    if (!A.adv()) { r.requireApproval = false; r.requireAccept = false; r.dateJustify = false; r.empCreate = true; r.empEdit = true; r.empDash = true; r.empReports = true; }
     return r;
   };
   A.canSee = function (t) {
@@ -41,6 +43,7 @@
   };
   A.canManage = function (t) { return A.isGestor() || !!(A.isSup() && A.myDept() && t.deptId === A.myDept()); };
   A.canEdit = function (t) { return A.canManage(t) || t.createdBy === S.me.uid || t.assignedTo === S.me.uid; };
+  A.canEditTask = function (t) { return A.canManage(t) || (A.canEdit(t) && A.rules().empEdit !== false && !t.lockEmp); };
   A.canDelete = function (t) { return A.canManage(t) || (t.createdBy === S.me.uid && !!A.rules().empDelete); };
   A.canCreate = function () { return A.isGestor() || A.isSup() || !!A.rules().empCreate; };
   A.needsReview = function (t) { return !!A.rules().requireApproval && !A.canManage(t); };
@@ -86,7 +89,8 @@
   A.canView = function (v) {
     if (v === 'dashboard') return A.isGestor() || A.isSup() || !!A.rules().empDash;
     if (v === 'relatorios') return A.isGestor() || A.isSup() || !!A.rules().empReports;
-    if (v === 'campos' || v === 'equipes') return A.isGestor();
+    if (v === 'campos') return A.isGestor();
+    if (v === 'equipes') return A.isGestor() || (A.adv() && A.isSup() && !!A.myDept());
     if (v === 'rotinas') return A.adv() && (A.isGestor() || A.isSup());
     return true;
   };
@@ -196,7 +200,7 @@
     if (S.confirmDel === t.id) h += '<span class="muted">Excluir?</span><button class="btn danger solid sm" data-act="del-yes" data-id="' + id + '">Sim</button><button class="btn sm" data-act="del-no">Não</button>';
     else {
       if (A.canCreate()) h += '<button class="icon-btn" data-act="dup" data-id="' + id + '" title="Duplicar" aria-label="Duplicar">' + ic('copy') + '</button>';
-      if (can) h += '<button class="icon-btn" data-act="edit" data-id="' + id + '" title="Editar" aria-label="Editar">' + ic('edit') + '</button>';
+      if (A.canEditTask(t)) h += '<button class="icon-btn" data-act="edit" data-id="' + id + '" title="Editar" aria-label="Editar">' + ic('edit') + '</button>';
       if (A.canDelete(t)) h += '<button class="icon-btn" data-act="del" data-id="' + id + '" title="Excluir" aria-label="Excluir">' + ic('trash') + '</button>';
     }
     h += '</div>';
@@ -380,9 +384,9 @@
       '<form class="add-opt" data-form="dp-add"><input type="text" maxlength="50" placeholder="Novo departamento… ex.: Suporte técnico" aria-label="Novo departamento"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form></div>';
   };
   A.teamsHtml = function () {
-    var R = A.roster(), teams = S.teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
-    var h = '<div class="page-h"><div><h1>Equipes e pessoas</h1><p>Quem faz as tarefas e em quais equipes cada um está.</p></div><div class="row"><button class="btn" data-act="p-new">' + ic('plus') + 'Nova pessoa</button><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
-    if (A.adv()) h += '<h3 class="sec-t">Departamentos</h3>' + A.deptBlock();
+    var sup = !A.isGestor(), R = A.roster().filter(function (r) { return !sup || r.dept === A.myDept(); }), teams = S.teams.filter(function (t) { return !sup || t.deptId === A.myDept(); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR'); });
+    var h = '<div class="page-h"><div><h1>Equipes e pessoas</h1><p>' + (sup ? 'A sua equipe: pessoas e equipes do seu departamento' + (A.deptName(A.myDept()) ? ' (' + esc(A.deptName(A.myDept())) + ')' : '') + '.' : 'Quem faz as tarefas e em quais equipes cada um está.') + '</p></div><div class="row"><button class="btn" data-act="p-new">' + ic('plus') + 'Nova pessoa</button><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
+    if (A.adv() && !sup) h += '<h3 class="sec-t">Departamentos</h3>' + A.deptBlock();
     h += '<h3 class="sec-t">Equipes</h3>';
     if (!teams.length) h += '<div class="empty" style="margin-bottom:18px"><h3>Nenhuma equipe ainda</h3><p>Crie uma equipe e escolha os membros. Na tarefa, ao escolher a equipe, só os membros dela aparecem como responsáveis.</p><div class="row"><button class="btn primary" data-act="tm-new">' + ic('plus') + 'Nova equipe</button></div></div>';
     else {
@@ -399,7 +403,7 @@
     h += '<div class="card"><div class="users" style="margin:0">' + R.map(function (r) {
       var inT = teams.filter(function (t) { return (t.memberIds || []).indexOf(r.id) >= 0; }).map(function (t) { return t.name; });
       var sub = (r.dept ? A.deptName(r.dept) + ' · ' : '') + (r.login ? 'Com login · ' + A.roleName(r.role) : 'Sem login' + (r.job ? ' · ' + esc(r.job) : '') + (r.phone ? ' · ' + esc(r.phone) : '')) + (inT.length ? ' · ' + inT.map(esc).join(', ') : '');
-      return '<div class="user"><span class="av">' + esc((r.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(r.name) + '</b><span>' + sub + '</span></div>' +
+      return '<div class="user">' + A.avHtml(r.name, r.id) + '<div class="tx"><b>' + esc(r.name) + '</b><span>' + sub + '</span></div>' +
         (r.login ? '<span class="pill">Ver em Ajustes</span>' : '<button class="icon-btn" data-act="p-edit" data-id="' + esc(r.id) + '" aria-label="Editar">' + ic('edit') + '</button>' +
           (S.confirmDel === 'p' + r.id ? '<button class="btn danger solid sm" data-act="p-del-yes" data-id="' + esc(r.id) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="p-del" data-id="' + esc(r.id) + '" aria-label="Remover">' + ic('trash') + '</button>')) + '</div>';
     }).join('') + '</div></div>';
@@ -445,9 +449,40 @@
   };
 
   /* ---------- Campos personalizados ---------- */
+  /* Formulário da tarefa configurável: ordem, rótulo, obrigatório, oculto e regras de data */
+  A.FORM_ITEMS = [
+    { k: 'title', def: 'O quê (título da tarefa)', req: true, lock: true }, { k: 'why', def: 'Por quê (objetivo)' }, { k: 'how', def: 'Como (método / passos)' },
+    { k: 'team', def: 'Equipe' }, { k: 'dept', def: 'Departamento', adv: true }, { k: 'owner', def: 'Responsável' },
+    { k: 'date', def: 'Data de início', req: true, lock: true, date: true }, { k: 'ps', def: 'Início previsto', req: true }, { k: 'de', def: 'Data do prazo', req: true }, { k: 'pe', def: 'Término previsto (hora)', req: true }
+  ];
+  A.formCfg = function () {
+    var f = (S.ws.rules && S.ws.rules.form) || {}, items = f.items || {}, saved = (f.order || []).filter(function (k) { return A.FORM_ITEMS.some(function (b) { return b.k === k; }) || S.fields.some(function (x) { return x.id === k; }); });
+    A.FORM_ITEMS.forEach(function (b) { if (saved.indexOf(b.k) < 0) saved.push(b.k); });
+    S.fields.forEach(function (x) { if (saved.indexOf(x.id) < 0) saved.push(x.id); });
+    return { order: saved, items: items };
+  };
+  A.formItem = function (k) {
+    var b = A.FORM_ITEMS.filter(function (x) { return x.k === k; })[0] || {}, c = ((S.ws.rules && S.ws.rules.form && S.ws.rules.form.items) || {})[k] || {};
+    var o = { k: k, def: b.def, lock: !!b.lock, label: (c.label || '').trim(), req: b.lock ? !!b.req : (c.req === undefined ? !!b.req : !!c.req), hide: b.lock ? false : !!c.hide };
+    if (b.date) { o.allowPast = c.allowPast === undefined ? true : !!c.allowPast; o.maxDays = +c.maxDays || 0; }
+    return o;
+  };
+  A.formHtml = function () {
+    var FC = A.formCfg(), h = '<section class="card"><h3>Formulário da tarefa</h3><p class="sub" style="margin-bottom:10px">Defina a ordem, o nome, o que é obrigatório e o que aparece ao criar uma tarefa. Os campos que você criou abaixo também entram na ordem.</p><div class="fm-list">';
+    FC.order.forEach(function (k, i) {
+      var f = S.fields.filter(function (x) { return x.id === k; })[0], mv = '<span class="fm-mv"><button class="icon-btn" data-act="fm-up" data-id="' + esc(k) + '" aria-label="Subir"' + (i === 0 ? ' disabled' : '') + '>' + ic('up') + '</button><button class="icon-btn" data-act="fm-down" data-id="' + esc(k) + '" aria-label="Descer"' + (i === FC.order.length - 1 ? ' disabled' : '') + '>' + ic('down') + '</button></span>';
+      if (f) { h += '<div class="fm-row"><div class="fm-main"><b>' + esc(f.name) + '</b><span class="muted"> · campo criado · ' + esc(A.FTYPES[f.type] || f.type) + (f.required ? ' · obrigatório' : '') + '</span></div><button class="btn sm" data-act="f-edit" data-id="' + esc(f.id) + '">' + ic('edit') + 'Editar</button>' + mv + '</div>'; return; }
+      var it = A.formItem(k); if (it.k === 'dept' && !A.deptsOn()) return;
+      h += '<div class="fm-row"><div class="fm-main"><input type="text" data-fi="' + k + '" data-prop="label" maxlength="60" value="' + esc(it.label || it.def) + '" aria-label="Nome do campo ' + esc(it.def) + '"></div>' +
+        (it.lock ? '<span class="muted fm-lock">sempre obrigatório</span>' : '<label class="fm-ck"><input type="checkbox" data-fi="' + k + '" data-prop="req"' + (it.req ? ' checked' : '') + '> Obrigatório</label><label class="fm-ck"><input type="checkbox" data-fi="' + k + '" data-prop="show"' + (it.hide ? '' : ' checked') + '> Mostrar</label>') + mv + '</div>';
+      if (k === 'date') h += '<div class="fm-sub"><label class="fm-ck"><input type="checkbox" data-fi="date" data-prop="allowPast"' + (it.allowPast ? ' checked' : '') + '> Aceitar datas que já passaram</label><label class="fm-ck">Máximo de dias à frente <input type="number" min="0" max="3650" data-fi="date" data-prop="maxDays" value="' + (it.maxDays || '') + '" placeholder="sem limite" style="width:110px"></label></div>';
+    });
+    return h + '</div><div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="fm-reset">Voltar ao padrão</button></div></section>';
+  };
   A.fieldsHtml = function () {
     var h = '<div class="page-h"><div><h1>Campos</h1><p>Crie as listas e os campos que você usa nas tarefas — como colunas de uma planilha.</p></div><button class="btn primary" data-act="f-new">' + ic('plus') + 'Novo campo</button></div>';
     h += '<div class="card" style="margin-bottom:14px"><p class="sub"><b>Exemplos:</b> “Tipo de serviço”, “Equipe responsável”, “Prioridade”, “Cidade”, “Nº do contrato”. O campo aparece no formulário da tarefa, nos filtros do dashboard, no relatório e no Excel. O <b>responsável</b> da tarefa é escolhido entre as pessoas cadastradas em Configurações &gt; Usuários.</p></div>';
+    h += A.formHtml();
     if (!S.fields.length) return h + '<div class="empty"><h3>Nenhum campo criado</h3><p>Comece criando “Tipo de serviço”.</p><div class="row"><button class="btn primary" data-act="f-new">' + ic('plus') + 'Novo campo</button></div></div>';
     h += '<div class="fcards">';
     S.fields.forEach(function (f, i) {
@@ -482,13 +517,13 @@
       '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
     if (g) {
       h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
-        '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
+        '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar e ajustar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
       var R = A.rules();
       function rsw(k, title, desc) { return '<div class="setting"><div class="tx"><b>' + title + '</b><span>' + desc + '</span></div><label class="switch"><input type="checkbox" data-rule="' + k + '"' + (R[k] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><i></i></label></div>'; }
       if (A.adv()) h += '<section class="card"><h3>Regras e permissões</h3><p class="sub" style="margin-bottom:6px">Gestor vê tudo. Supervisor vê o departamento dele. Funcionário vê só o que é dele (ou do departamento, se você marcar isso no departamento).</p>' + rsw('empDash', 'Funcionário vê o Dashboard', 'Desligado: a aba Dashboard some para funcionários') + rsw('empReports', 'Funcionário vê Relatórios', 'Mostra só as tarefas que ele pode ver') + rsw('requireAccept', 'Responsável precisa aceitar', 'Quem recebe a tarefa escolhe Aceitar ou Recusar (com motivo) antes de iniciar') +
         rsw('requireApproval', 'Conferência ao concluir', 'Quando um funcionário conclui, a tarefa vai para “Em conferência” e o gestor/supervisor aprova ou devolve') +
         rsw('dateJustify', 'Justificar mudança de prazo', 'Funcionário precisa explicar ao alterar a data ou hora do prazo (fica no histórico)') +
-        rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
+        rsw('empCreate', 'Funcionário pode criar tarefas', 'Ele só cria tarefas para si mesmo') + rsw('empEdit', 'Funcionário pode editar tarefas', 'Desligado: ele só inicia, pausa, conclui, marca o checklist, comenta e anexa fotos; título, prazo e demais campos ficam com gestor e supervisor') + rsw('empDelete', 'Funcionário pode excluir as que criou', 'Desligado: só gestor e supervisor excluem') + '</section>';
       h += '<section class="card"><h3>Motivos de pausa</h3><p class="sub" style="margin-bottom:10px">Lista que aparece quando alguém pausa uma tarefa. Os relatórios somam o tempo parado por motivo. Há sempre a opção “Outro motivo” para texto livre.</p><div class="opts">' + (A.pauseReasons().length ? A.pauseReasons().map(function (o, j) { return '<span class="opt">' + esc(o) + '<button data-act="pr-del" data-j="' + j + '" aria-label="Remover ' + esc(o) + '">' + ic('x') + '</button></span>'; }).join('') : '<span class="sub">Nenhum motivo — só “Outro motivo”.</span>') + '</div>' +
         '<form class="add-opt" data-form="pr-add"><input type="text" maxlength="60" placeholder="Novo motivo… ex.: Aguardando peça" aria-label="Novo motivo de pausa"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' +
         (Array.isArray(S.ws.pauseReasons) ? '<div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="pr-reset">Restaurar lista padrão</button></div>' : '') + '</section>';
@@ -496,18 +531,53 @@
       if (A.adv()) h += '<section class="card"><h3>Departamentos</h3>' + A.deptBlock().replace('class="card" style="margin-bottom:18px"', 'style=""') + '</section>';
       h += '<section class="card"><h3>Usuários</h3><div class="users">' + S.members.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'pt-BR'); }).map(function (m) {
         var me = m.uid === S.me.uid;
-        return '<div class="user"><span class="av">' + esc((m.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(m.name) + (me ? ' (você)' : '') + '</b><span>' + esc(m.email) + '</span></div>' +
+        return '<div class="user">' + A.avHtml(m.name, m.uid) + '<div class="tx"><b>' + esc(m.name) + (me ? ' (você)' : '') + '</b><span>' + esc(m.email) + '</span></div>' +
           (me ? '<span class="pill">Gestor</span>' : '<select data-role="' + esc(m.uid) + '" style="width:auto" aria-label="Perfil de ' + esc(m.name) + '">' + [['tecnico', 'Funcionário'], ['supervisor', 'Supervisor'], ['gestor', 'Gestor']].filter(function (r) { return r[0] !== 'supervisor' || A.adv() || m.role === 'supervisor'; }).map(function (r) { return '<option value="' + r[0] + '"' + (m.role === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
             (A.deptsOn() ? '<select data-udept="' + esc(m.uid) + '" style="width:auto" aria-label="Departamento de ' + esc(m.name) + '"><option value="">Sem depto.</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (m.dept === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select>' : '') +
             (S.confirmDel === 'u' + m.uid ? '<button class="btn danger solid sm" data-act="u-del-yes" data-id="' + esc(m.uid) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="u-del" data-id="' + esc(m.uid) + '" aria-label="Remover usuário">' + ic('trash') + '</button>')) + '</div>';
-      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa precisa abrir o site, tocar em “Criar conta” e usar este e-mail.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user"><span class="av">' + esc((i.name || i.email || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + (i.dept ? ' · ' + esc(A.deptName(i.dept)) : '') + ' · aguardando</span></div>' + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
+      }).join('') + '</div>' + (S.invites.length ? '<div class="sub" style="margin:4px 0 6px"><b>Convites pendentes</b> — a pessoa entra com o e-mail e a senha provisória e cria a própria senha no primeiro acesso.</div><div class="users">' + S.invites.map(function (i) { return '<div class="user">' + A.avHtml(i.name, '') + '<div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · ' + A.roleName(i.role) + (i.dept ? ' · ' + esc(A.deptName(i.dept)) : '') + ' · aguardando</span></div>' + (i.tmp ? '<button class="btn sm" data-act="inv-copy" data-id="' + esc(i.id) + '">Ver acesso</button>' : '') + (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>'; }).join('') + '</div>' : '') + '<button class="btn" data-act="u-new">' + ic('plus') + 'Cadastrar usuário</button><p class="sub" style="margin-top:8px"><b>Gestor</b> vê e edita tudo e cria campos. <b>Funcionário</b> vê e edita só as tarefas dele (as que criou, as atribuídas a ele e as da equipe dele ainda sem responsável).</p></section>';
     }
+    if (A.isGestor()) h += '<section class="card"><h3>Tipo de negócio</h3><p class="sub" style="margin-bottom:10px">' + (A.nicheName() ? 'Atual: <b>' + esc(A.nicheName()) + '</b>. ' : '') + 'Cada tipo traz campos, motivos de pausa e rotinas prontas para o seu dia a dia.</p><div class="row"><button class="btn sm" data-act="niche-open">' + (A.nicheName() ? 'Trocar tipo de negócio' : 'Escolher tipo de negócio') + '</button></div></section>';
+    h += '<section class="card"><h3>Ajuda</h3><div class="row"><button class="btn sm" data-act="tour-start">' + ic('play') + 'Refazer o tour</button><button class="btn sm" data-act="help-open">' + ic('help') + 'Abrir a ajuda</button></div></section>';
+    if (A.adv() && A.isSup() && A.myDept()) h += A.myTeamHtml();
+    h += A.delCardHtml();
     h += '<section class="card"><h3>Dados</h3><div class="setting"><div class="tx"><b>Exportar tudo para Excel</b><span>Resumo, tarefas e pausas em um arquivo .xlsx</span></div><button class="btn sm primary" data-act="xlsx-all">' + ic('download') + 'Exportar</button></div>' +
       (g ? '<div class="setting"><div class="tx"><b>Carregar exemplos</b><span>Cria tarefas de exemplo para conhecer o sistema</span></div><button class="btn sm" data-act="seed">Carregar</button></div>' : '') + '</section>';
-    h += '<section class="card"><h3>Minha conta</h3><div class="user" style="margin-bottom:10px"><span class="av">' + esc((S.me.name || '?').charAt(0).toUpperCase()) + '</span><div class="tx"><b>' + esc(S.me.name) + '</b><span>' + esc(S.me.email) + ' · ' + A.roleName(S.me.role) + '</span></div></div>' +
+    h += '<section class="card"><h3>Minha conta</h3><div class="user" style="margin-bottom:10px">' + A.avHtml(S.me.name, S.me.uid, 'lg') + '<div class="tx"><b>' + esc(S.me.name) + '</b><span>' + esc(S.me.email) + ' · ' + A.roleName(S.me.role) + '</span></div></div><div class="row" style="margin-bottom:10px"><label class="btn sm" for="me-photo" style="cursor:pointer">' + ic('camera') + (A.prefs.photo ? 'Trocar foto' : 'Adicionar foto') + '</label><input type="file" id="me-photo" accept="image/*" class="sr">' + (A.prefs.photo ? '<button class="btn sm ghost danger" data-act="me-photo-del">Remover foto</button>' : '') + '</div>' +
       '<div class="row"><button class="btn" id="install-btn2" data-act="install"' + (S.installEvt ? '' : ' hidden') + '>Instalar como aplicativo</button><button class="btn danger" data-act="logout">' + ic('logout') + 'Sair</button></div>' +
       '<p class="sub" style="margin-top:10px">Para instalar no iPhone: abra no Safari &gt; Compartilhar &gt; “Adicionar à Tela de Início”. No Android/Chrome: menu &gt; “Instalar app”.</p></section>';
     return h + '</div>';
+  };
+  /* Supervisor: usuários do próprio departamento */
+  A.myTeamHtml = function () {
+    var md = A.myDept(), L = S.members.filter(function (m) { return m.dept === md && m.uid !== S.me.uid; }).sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'pt-BR'); });
+    var inv = S.invites.filter(function (i) { return i.dept === md; });
+    var h = '<section class="card"><h3>Minha equipe' + (A.deptName(md) ? ' · ' + esc(A.deptName(md)) : '') + '</h3><p class="sub" style="margin-bottom:10px">Funcionários do seu departamento. Você convida e remove; perfis e outros departamentos ficam com o gestor.</p><div class="users">' +
+      (L.length ? L.map(function (m) {
+        return '<div class="user">' + A.avHtml(m.name, m.uid) + '<div class="tx"><b>' + esc(m.name) + '</b><span>' + esc(m.email) + ' · ' + A.roleName(m.role) + '</span></div>' +
+          (m.role === 'tecnico' ? (S.confirmDel === 'u' + m.uid ? '<button class="btn danger solid sm" data-act="u-del-yes" data-id="' + esc(m.uid) + '">Remover</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="u-del" data-id="' + esc(m.uid) + '" aria-label="Remover usuário">' + ic('trash') + '</button>') : '') + '</div>';
+      }).join('') : '<p class="sub">Ninguém no seu departamento ainda.</p>') + '</div>' +
+      (inv.length ? '<div class="sub" style="margin:8px 0 6px"><b>Convites pendentes</b></div><div class="users">' + inv.map(function (i) {
+        return '<div class="user">' + A.avHtml(i.name, '') + '<div class="tx"><b>' + esc(i.name || i.email) + '</b><span>' + esc(i.email) + ' · aguardando o primeiro acesso</span></div><button class="btn sm" data-act="inv-copy" data-id="' + esc(i.id) + '">Ver acesso</button>' +
+          (S.confirmDel === 'i' + i.id ? '<button class="btn danger solid sm" data-act="inv-del-yes" data-id="' + esc(i.id) + '">Cancelar convite</button><button class="btn sm" data-act="del-no">Não</button>' : '<button class="icon-btn" data-act="inv-del" data-id="' + esc(i.id) + '" aria-label="Cancelar convite">' + ic('trash') + '</button>') + '</div>';
+      }).join('') + '</div>' : '') +
+      '<div class="row" style="margin-top:10px"><button class="btn primary sm" data-act="u-new">' + ic('plus') + 'Cadastrar funcionário' + '</button></div></section>';
+    return h;
+  };
+  /* Senha de exclusão (só gestor e quem o gestor liberar) */
+  A.delCardHtml = function () {
+    var d = S.del; if (!d || !(A.isGestor() || d.canView)) return '';
+    var g = A.isGestor();
+    var h = '<section class="card"><h3>Senha de exclusão</h3><p class="sub" style="margin-bottom:10px">' + (g ? 'Com a senha definida, toda exclusão (tarefas, pessoas, equipes, campos, departamentos, rotinas, usuários, fotos, comentários e motivos de pausa) pede esta senha. Só você e quem você liberar abaixo conseguem vê-la.' : 'Esta é a senha pedida em qualquer exclusão. O gestor liberou você para vê-la.') + '</p>' +
+      '<div class="pw-row"><input type="password" id="dpw-input" value="' + esc(d.pass || '') + '"' + (g ? '' : ' readonly') + ' autocomplete="new-password" placeholder="' + (g ? 'Defina a senha (mín. 4 caracteres)' : '') + '" aria-label="Senha de exclusão"><button type="button" class="icon-btn" data-act="dpw-eye" aria-label="Mostrar ou ocultar a senha">' + ic('eye') + '</button></div>';
+    if (g) {
+      var others = S.members.filter(function (m) { return m.role !== 'gestor'; }), vw = d.viewers || [];
+      h += '<div class="sub" style="margin:12px 0 6px"><b>Quem pode ver a senha</b> (além de você)</div>' + (others.length ? '<div class="pick" style="display:flex;flex-wrap:wrap;gap:6px">' + others.map(function (m) {
+        return '<label class="pick-i"><input type="checkbox" data-dv="' + esc(m.uid) + '"' + (vw.indexOf(m.uid) >= 0 ? ' checked' : '') + '> <span>' + esc(m.name) + ' · ' + A.roleName(m.role) + '</span></label>';
+      }).join('') + '</div>' : '<p class="sub">Nenhum outro usuário ainda.</p>') +
+        '<div class="row" style="margin-top:12px"><button class="btn primary sm" data-act="dpw-save">Salvar senha</button>' + (d.has ? '<button class="btn sm" data-act="dpw-off">Remover senha</button>' : '') + '</div>';
+    }
+    return h + '</section>';
   };
   A.permText = function () {
     if (!window.Notification) return 'Este navegador não oferece avisos.';

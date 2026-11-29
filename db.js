@@ -51,6 +51,8 @@
       if (e.key === K + 'session') fire();
     });
 
+    function curUser() { var email = rd('session', null); return (email && users()[email]) || null; }
+
     return {
       init: function () { return Promise.resolve(); },
       onAuth: function (cb) { authCbs.push(cb); setTimeout(function () { var email = rd('session', null), u = email && users()[email]; cb(u ? { uid: u.uid, email: u.email } : null); }, 0); },
@@ -83,13 +85,17 @@
       signOut: function () { wr('session', null); fire(); return Promise.resolve(); },
       reset: function () { fail('Em modo demonstração não há recuperação de senha. Com o Supabase ativo, o e-mail de redefinição é enviado.'); },
       onRecovery: function () { },
-      updatePassword: function () { fail('Disponível só com o Supabase.'); },
+      updatePassword: function (pw) {
+        if ((pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        var email = rd('session', null), us = users(); if (!email || !us[email]) fail('Entre novamente.');
+        return sha(pw).then(function (h) { us[email].hash = h; us[email].mustPw = false; wr('users', us); });
+      },
       removeInvite: function () { return Promise.resolve(); },
       loadProfile: function (uid) {
         var us = users(), k = Object.keys(us).filter(function (e) { return us[e].uid === uid; })[0];
         var u = k && us[k];
         var m = u && wsd(u.wid).members[u.uid];
-        return Promise.resolve(u ? { wid: u.wid, role: u.role, name: u.name, email: u.email, dept: (m && m.dept) || '' } : null);
+        return Promise.resolve(u ? { wid: u.wid, role: u.role, name: u.name, email: u.email, dept: (m && m.dept) || '', photo: (m && m.photo) || '', mustPw: !!u.mustPw } : null);
       },
       listen: function (wid, cb) {
         var s = { wid: wid, cb: cb }; subs.push(s);
@@ -98,7 +104,19 @@
       },
       save: function (wid, coll, obj) { var d = wsd(wid); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(); },
       create: function (wid, coll, obj) { var d = wsd(wid); if (d[coll][obj.id]) return Promise.resolve(false); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(true); },
-      remove: function (wid, coll, id) { var d = wsd(wid); delete d[coll][id]; put(wid, d); return Promise.resolve(); },
+      remove: function (wid, coll, id, pass) {
+        var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
+        delete d[coll][id]; put(wid, d); return Promise.resolve();
+      },
+      delInfo: function (wid) {
+        var d = wsd(wid), me = curUser(), v = me && (me.role === 'gestor' || (d.delViewers || []).indexOf(me.uid) >= 0);
+        return Promise.resolve({ has: !!d.delPass, canView: !!v, pass: v ? d.delPass || '' : null, viewers: me && me.role === 'gestor' ? d.delViewers || [] : null });
+      },
+      setDelPass: function (wid, pass, viewers) {
+        pass = pass || ''; if (pass && pass.length < 4) fail('A senha precisa ter ao menos 4 caracteres.');
+        var d = wsd(wid); d.delPass = pass; d.delViewers = viewers || []; d.ws = Object.assign({}, d.ws, { rules: Object.assign({}, d.ws.rules || {}, { delLock: !!pass }) }); put(wid, d); return Promise.resolve();
+      },
+      checkDel: function (pass, wid) { var d = wsd(wid || (curUser() || {}).wid); return Promise.resolve(!d.delPass || d.delPass === (pass || '')); },
       saveWs: function (wid, patch) { var d = wsd(wid); d.ws = Object.assign({}, d.ws, clean(patch)); put(wid, d); return Promise.resolve(); },
       saveMember: function (wid, uid, patch) { var d = wsd(wid); d.members[uid] = Object.assign({}, d.members[uid], clean(patch)); put(wid, d); return Promise.resolve(); },
       addMember: function (wid, o) {
@@ -110,7 +128,7 @@
         if (us[email]) fail('Este e-mail já está cadastrado.');
         return sha(o.pw).then(function (h) {
           var uid = nid();
-          us[email] = { uid: uid, email: email, hash: h, name: o.name.trim(), wid: wid, role: o.role || 'tecnico' };
+          us[email] = { uid: uid, email: email, hash: h, name: o.name.trim(), wid: wid, role: o.role || 'tecnico', mustPw: true };
           wr('users', us);
           var d = wsd(wid);
           d.members[uid] = { uid: uid, name: o.name.trim(), email: email, role: o.role || 'tecnico', dept: o.dept || '', prefs: {} };
@@ -133,10 +151,11 @@
         try { localStorage.setItem(K + 'ws_' + wid, JSON.stringify(d)); } catch (e) { fail('Sem espaço no navegador para guardar a foto (modo demonstração).'); }
         return Promise.resolve();
       },
-      delAtt: function (wid, id) { var d = wsd(wid); delete d.attachments[id]; wr('ws_' + wid, d); return Promise.resolve(); },
-      removeMember: function (wid, uid) {
+      delAtt: function (wid, id, pass) { var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.'); delete d.attachments[id]; wr('ws_' + wid, d); return Promise.resolve(); },
+      removeMember: function (wid, uid, pass) {
+        var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
         var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) delete us[e]; }); wr('users', us);
-        var d = wsd(wid); delete d.members[uid]; put(wid, d); return Promise.resolve();
+        delete d.members[uid]; put(wid, d); return Promise.resolve();
       }
     };
   }
@@ -183,7 +202,22 @@
         });
       },
       onRecovery: function (cb) { recoveryCb = cb; },
-      signIn: function (email, pw) { return wrap(sb.auth.signInWithPassword({ email: (email || '').trim(), password: pw })).then(function () { }); },
+      signIn: function (email, pw) {
+        email = (email || '').trim();
+        return sb.auth.signInWithPassword({ email: email, password: pw }).then(function (r) {
+          if (!r.error) return;
+          // primeiro acesso: e-mail + senha gerada pelo gestor (convite) -> cria a conta automaticamente
+          return sb.rpc('invite_login', { em: email, pw: pw }).then(function (q) {
+            var nm = q && q.data;
+            if (!nm || typeof nm !== 'string') return wrap(Promise.resolve({ error: r.error }));
+            return sb.auth.signUp({ email: email, password: pw, options: { data: { name: nm, mustPw: true } } }).then(function (u) {
+              if (u.error) throw u.error;
+              if (u.data && u.data.session) return;
+              return sb.auth.signInWithPassword({ email: email, password: pw }).then(function (z) { if (z.error) throw z.error; });
+            });
+          });
+        }).then(function () { });
+      },
       signUp: function (o) {
         var email = (o.email || '').trim();
         if (!o.name) fail('Preencha o seu nome.');
@@ -199,12 +233,13 @@
       reset: function (email) { return wrap(sb.auth.resetPasswordForEmail((email || '').trim(), { redirectTo: location.origin + location.pathname })); },
       updatePassword: function (pw) {
         if ((pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
-        return wrap(sb.auth.updateUser({ password: pw }));
+        return wrap(sb.auth.updateUser({ password: pw, data: { mustPw: false } }));
       },
       loadProfile: function (uid) {
         return wrap(sb.rpc('ensure_profile')).then(function (r) {
           var p = r.data; if (Array.isArray(p)) p = p[0];
-          return p && p.id ? { wid: p.wid, role: p.role, name: p.name, email: p.email, dept: p.dept || '' } : null;
+          if (!(p && p.id)) return null;
+          return sb.auth.getUser().then(function (g) { var md = (g.data && g.data.user && g.data.user.user_metadata) || {}; return { wid: p.wid, role: p.role, name: p.name, email: p.email, dept: p.dept || '', photo: '', mustPw: !!md.mustPw }; }, function () { return { wid: p.wid, role: p.role, name: p.name, email: p.email, dept: p.dept || '' }; });
         });
       },
       listen: function (wid, cb) {
@@ -221,7 +256,7 @@
             }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.ws(mapWs(r)); });
           }
           else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid); return r; }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
-          else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
+          else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept,tmp').eq('wid', wid).then(function (r) { if (r.error && (colMissing(r.error, 'tmp') || colMissing(r.error, 'dept'))) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
           else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
           return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
         }
@@ -253,7 +288,10 @@
           if (active) active.refresh(coll); return true;
         }).catch(function (e) { if (e && (e.code === '23505' || /duplicate/i.test(e.message || ''))) return false; var err = new Error(ptMsg(e)); err.pt = true; throw err; });
       },
-      remove: function (wid, coll, id) { return wrap(sb.from(coll).delete().eq('wid', wid).eq('id', id)).then(function () { if (active) active.refresh(coll); }); },
+      remove: function (wid, coll, id, pass) { return wrap(sb.rpc('del_item', { coll: coll, rid: id, pass: pass || '' })).then(function () { if (active && COLL[coll]) active.refresh(coll); }); },
+      delInfo: function () { return wrap(sb.rpc('del_info')).then(function (r) { return r.data || { has: false, canView: false }; }); },
+      setDelPass: function (wid, pass, viewers) { return wrap(sb.rpc('set_del_pass', { new_pass: pass || '', new_viewers: (viewers || []).join(',') })).then(function () { if (active) active.refresh('ws'); }); },
+      checkDel: function (pass) { return wrap(sb.rpc('del_pass_ok', { p: pass || '' })).then(function (r) { return r.data === true; }); },
       saveWs: function (wid, patch) {
         var p = {}; ['name', 'logo', 'seeded'].forEach(function (k) { if (patch[k] !== undefined) p[k] = patch[k]; });
         if (patch.pauseReasons !== undefined) p.pause_reasons = patch.pauseReasons;
@@ -268,11 +306,11 @@
         var email = (o.email || '').trim().toLowerCase();
         if (!o.name) fail('Informe o nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
-        var row = { wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico' }; if (o.dept) row.dept = o.dept;
+        var row = { wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico', tmp: o.pw || '' }; if (o.dept) row.dept = o.dept;
         return wrap(sb.from('invites').insert(row)).then(function () { if (active) active.refresh('invites'); })
           .catch(function (e) { if (/duplicate|unique/i.test(e.message)) fail('Este e-mail já foi convidado.'); throw e; });
       },
-      removeInvite: function (wid, id) { return wrap(sb.from('invites').delete().eq('id', id)).then(function () { if (active) active.refresh('invites'); }); },
+      removeInvite: function (wid, id, pass) { return wrap(sb.rpc('del_invite', { inv: id, pass: pass || '' })).then(function () { if (active) active.refresh('invites'); }); },
       setRole: function (wid, uid, role, dept) {
         return wrap(sb.rpc('set_member', { target: uid, new_role: role, new_dept: dept || '' })).then(function () { if (active) active.refresh('members'); });
       },
@@ -284,14 +322,14 @@
       },
       getAtt: function (wid, id) { return wrap(sb.from('attachments').select('id,full_img').eq('wid', wid).eq('id', id)).then(function (r) { return r.data && r.data[0] ? r.data[0].full_img : ''; }); },
       addAtt: function (wid, a) { return wrap(sb.from('attachments').insert({ wid: wid, id: a.id, task_id: a.taskId, name: a.name, thumb: a.thumb, full_img: a.full, by_uid: a.byUid, by_name: a.byName })); },
-      delAtt: function (wid, id) { return wrap(sb.from('attachments').delete().eq('wid', wid).eq('id', id)); },
-      removeMember: function (wid, uid) { return wrap(sb.from('profiles').delete().eq('id', uid)).then(function () { if (active) active.refresh('members'); }); }
+      delAtt: function (wid, id, pass) { return wrap(sb.rpc('del_item', { coll: 'attachments', rid: id, pass: pass || '' })); },
+      removeMember: function (wid, uid, pass) { return wrap(sb.rpc('del_member', { target: uid, pass: pass || '' })).then(function () { if (active) active.refresh('members'); }); }
     };
   }
 
   var impl = useSb ? supabaseImpl() : demo();
   // Erros de validação sempre chegam como promessa rejeitada (nunca estouram direto na tela)
-  var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1 };
+  var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1, remove: 1, removeMember: 1, delAtt: 1, setDelPass: 1 };
   Object.keys(impl).forEach(function (k) {
     DB[k] = SAFE[k] ? function () { try { return Promise.resolve(impl[k].apply(impl, arguments)); } catch (e) { return Promise.reject(e); } } : impl[k].bind(impl);
   });

@@ -1,0 +1,147 @@
+/* Assistente de ajuda flutuante + tour guiado */
+(function () {
+  var A = window.A, S = A.S, esc = A.esc, ic = A.ic, $ = A.$;
+  var tour = null;
+
+  function vis(sel) { var l = A.$$(sel); for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; } return null; }
+  function steps() {
+    var g = A.isGestor(), sp = A.isSup(), mgr = g || sp, adv = A.adv();
+    var L = [];
+    L.push({ t: 'Bem-vindo ao ' + A.appName, x: 'Este tour mostra, em poucos passos, como usar o sistema. Você pode sair quando quiser em “Pular tour” e refazê-lo depois pelo botão de ajuda.' });
+    L.push({ view: 'tarefas', sel: ['#bottom', '#tabs'], t: 'Menu principal', x: 'Aqui ficam as telas do sistema: ' + (mgr ? 'Tarefas, ' + (A.canView('dashboard') ? 'Dashboard, ' : '') + 'Relatórios, Equipes' + (g ? ', Campos' : '') + ' e Configurações.' : 'Tarefas, ' + (A.canView('relatorios') ? 'Relatórios ' : '') + 'e Configurações.') });
+    if (A.canCreate()) L.push({ view: 'tarefas', sel: ['.page-h [data-act=new]', '[data-act=new]'], t: 'Criar uma tarefa', x: 'Toque aqui para criar. Informe o quê, por quê, como, quem faz e o prazo. Os campos com * são obrigatórios.' });
+    L.push({ view: 'tarefas', sel: ['.task'], t: 'Cartão da tarefa', x: 'Cada cartão mostra o status e o tempo. Use Iniciar, Pausar (com o motivo) e Concluir. Toque no título para abrir o checklist, as fotos e os comentários.', opt: true });
+    L.push({ view: 'tarefas', sel: ['#bell-btn'], t: 'Avisos', x: 'O sino avisa sobre tarefas atrasadas, perto do prazo' + (adv ? ' e pendências de aceite ou conferência' : '') + '.' });
+    if (A.canView('dashboard')) L.push({ view: 'dashboard', sel: ['.tab[href="#dashboard"]', '#main'], t: 'Dashboard', x: 'Um resumo do que está em andamento, atrasado e concluído, com filtros por período, responsável e campos.' });
+    if (A.canView('relatorios')) L.push({ view: 'relatorios', sel: ['#main'], t: 'Relatórios', x: 'Tempo trabalhado, tempo parado por motivo e produtividade por período. Dá para exportar para o Excel.' });
+    if (A.canView('equipes')) L.push({ view: 'equipes', sel: ['#main'], t: mgr && !g ? 'Minha equipe' : 'Equipes e pessoas', x: g ? 'Cadastre pessoas (com ou sem login), monte equipes' + (adv ? ' e crie departamentos' : '') + '.' : 'Aqui você cuida das pessoas e equipes do seu departamento.' });
+    if (g) L.push({ view: 'campos', sel: ['#main'], t: 'Campos e formulário', x: 'Crie campos próprios e configure o formulário da tarefa: ordem, nomes, obrigatórios, o que aparece e as regras de data.' });
+    if (adv && A.canView('rotinas')) L.push({ view: 'rotinas', sel: ['#main'], t: 'Rotinas', x: 'Tarefas que se repetem (todo dia, toda semana…) são criadas sozinhas.', opt: true });
+    L.push({ view: 'config', sel: ['#main'], t: 'Configurações', x: g ? 'Aqui você define o modo de uso, regras e permissões, motivos de pausa, logo, usuários' + ', senha de exclusão e muito mais.' : 'Ajuste o tema, os avisos e a sua foto de perfil.' });
+    L.push({ view: 'config', sel: ['#me-btn'], t: 'Sua conta', x: 'Toque na sua foto ou inicial para ir às suas configurações e trocar a foto.' });
+    L.push({ sel: ['#help-fab'], t: 'Precisa de ajuda?', x: 'Este botão fica sempre aqui. Ele abre o tour, respostas rápidas e o assistente de dúvidas.', last: true });
+    return L;
+  }
+
+  /* ---------- Perguntas frequentes ---------- */
+  function faq() {
+    var g = A.isGestor(), mgr = g || A.isSup();
+    var Q = [
+      ['Como inicio, pauso e concluo uma tarefa?', 'No cartão da tarefa toque em Iniciar. Para parar um momento use Pausar e escolha o motivo. Ao terminar toque em Concluir.'],
+      ['Para que serve o checklist, as fotos e os comentários?', 'Toque no título da tarefa para abrir os detalhes. Lá você marca etapas, anexa fotos do serviço e conversa com a equipe.'],
+      ['Como mudo para o tema escuro?', 'Toque no ícone de lua/sol no topo da tela.'],
+      ['Como troco a minha foto?', 'Vá em Configurações → Minha conta → Adicionar foto. Você pode arrastar e dar zoom para ajustar o corte.'],
+      ['Como instalo no celular?', 'Em Configurações há o botão Instalar como aplicativo. No iPhone use Compartilhar → Adicionar à Tela de Início.'],
+      ['Esqueci a senha. E agora?', 'Na tela de login toque em “Esqueci a senha” e siga o e-mail. Se foi o gestor que criou seu acesso, peça uma nova senha provisória.']
+    ];
+    if (A.canCreate()) Q.push(['Como crio uma tarefa?', 'Na aba Tarefas toque em Nova tarefa, preencha o formulário e confirme.']);
+    if (g) {
+      Q.push(['Como cadastro um funcionário?', 'Configurações → Usuários → Cadastrar. O sistema gera uma senha provisória. Passe o e-mail e a senha; no primeiro acesso a pessoa cria a própria senha.']);
+      Q.push(['Como mudo o que aparece no formulário da tarefa?', 'Aba Campos → Formulário da tarefa. Lá você troca nomes, ordem, obrigatórios e regras de data.']);
+      Q.push(['Como protejo as exclusões com senha?', 'Configurações → Senha de exclusão. Defina a senha e escolha quem pode vê-la (o olho mostra ou oculta).']);
+      Q.push(['Como escolho o tipo de negócio?', 'Configurações → Tipo de negócio. Cada tipo traz campos, motivos de pausa e rotinas prontas.']);
+      Q.push(['O que é o modo Comum e o Avançado?', 'Comum é só para tarefas, sem departamentos, aceite e conferência. Avançado liga supervisores, aceite, conferência e regras. Troque em Configurações → Modo de uso.']);
+      Q.push(['Posso impedir o funcionário de editar tarefas?', 'Sim. Em Configurações → Regras e permissões desligue “Funcionário pode editar tarefas”.']);
+    }
+    if (A.isSup()) Q.push(['Como gerencio minha equipe?', 'Em Configurações → Minha equipe você cadastra e remove funcionários do seu departamento. Na aba Equipes você cuida de pessoas e equipes.']);
+    if (!mgr) Q.push(['Por que não vejo todas as tarefas?', 'Funcionários veem só as tarefas atribuídas a eles. O gestor e o supervisor acompanham o restante.']);
+    return Q;
+  }
+
+  /* ---------- Botão flutuante e painel ---------- */
+  A.helpMount = function () {
+    if (!S.me) return A.helpUnmount();
+    if ($('#help-fab')) return;
+    var b = document.createElement('button'); b.id = 'help-fab'; b.type = 'button'; b.setAttribute('aria-label', 'Ajuda e tour'); b.title = 'Ajuda e tour'; b.innerHTML = ic('help');
+    b.addEventListener('click', function () { var tp = $('#help-tip'); if (tp) tp.remove(); b.classList.remove('pulse'); var p = $('#help-panel'); if (p) closePanel(); else openPanel(); });
+    document.body.appendChild(b);
+    if (!A.prefs.tourDone && !tour) setTimeout(offer, 1200);
+  };
+  A.helpUnmount = function () { var b = $('#help-fab'); if (b) b.remove(); closePanel(); endTour(true); };
+  function closePanel() { var p = $('#help-panel'); if (p) p.remove(); }
+  function offer() {
+    if (A.prefs.tourDone || !S.me || $('#help-panel') || tour || $('#help-tip')) return;
+    var f = $('#help-fab'); if (!f) return; f.classList.add('pulse');
+    var t = document.createElement('div'); t.id = 'help-tip'; t.textContent = 'Novo por aqui? Toque para conhecer o sistema.';
+    t.addEventListener('click', function () { t.remove(); f.classList.remove('pulse'); openPanel('Quer conhecer o sistema em poucos passos?'); });
+    document.body.appendChild(t); setTimeout(function () { if (t.parentNode) t.remove(); f.classList.remove('pulse'); }, 12000);
+  }
+  function openPanel(greet) {
+    closePanel();
+    var p = document.createElement('div'); p.id = 'help-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Ajuda');
+    p.innerHTML = '<div class="hp-h"><b>' + esc(greet || 'Como posso ajudar?') + '</b><button type="button" class="icon-btn" data-hp="close" aria-label="Fechar">' + ic('x') + '</button></div>' +
+      '<div class="hp-b"><button type="button" class="btn primary" data-hp="tour">' + ic('play') + 'Fazer o tour guiado</button>' +
+      '<div class="fld" style="margin-top:12px"><label class="lab" for="hp-q">Buscar uma dúvida</label><input type="search" id="hp-q" placeholder="Ex.: senha, foto, prazo…" autocomplete="off"></div><div id="hp-list" class="hp-list"></div></div>';
+    document.body.appendChild(p);
+    function list() {
+      var q = ($('#hp-q').value || '').toLowerCase().trim(), L = faq().filter(function (x) { return !q || (x[0] + ' ' + x[1]).toLowerCase().indexOf(q) >= 0; });
+      $('#hp-list').innerHTML = L.length ? L.map(function (x) { return '<details><summary>' + esc(x[0]) + '</summary><p>' + esc(x[1]) + '</p></details>'; }).join('') : '<p class="sub">Nada encontrado. Tente outra palavra ou faça o tour.</p>';
+    }
+    list();
+    p.addEventListener('input', function (e) { if (e.target.id === 'hp-q') list(); });
+    p.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-hp]'); if (!b) return; var a = b.getAttribute('data-hp');
+      if (a === 'close') { closePanel(); if (!A.prefs.tourDone) A.savePrefs({ tourDone: true }); }
+      if (a === 'tour') { closePanel(); startTour(); }
+    });
+  }
+
+  /* ---------- Tour ---------- */
+  function startTour() { endTour(true); A.savePrefs({ tourDone: true }); tour = { i: 0, L: steps() }; show(); }
+  function endTour(silent) {
+    var o = $('#tour-ov'); if (o) o.remove(); var c = $('#tour-card'); if (c) c.remove(); window.removeEventListener('resize', place); document.removeEventListener('keydown', onKey, true);
+    tour = null;
+  }
+  function onKey(e) { if (!tour) return; if (e.key === 'Escape') { e.stopPropagation(); endTour(); } else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); }
+  function go(d) {
+    if (!tour) return; var n = tour.i + d;
+    if (n < 0) return; if (n >= tour.L.length) return endTour();
+    tour.i = n; show();
+  }
+  function target(st) { if (!st.sel) return null; for (var i = 0; i < st.sel.length; i++) { var e = vis(st.sel[i]); if (e) return e; } return null; }
+  function show() {
+    var st = tour.L[tour.i];
+    function render() {
+      if (!tour) return;
+      var el = target(st);
+      if (st.opt && !el) { tour.L.splice(tour.i, 1); if (tour.i >= tour.L.length) return endTour(); st = tour.L[tour.i]; return show(); }
+      if (el) { var r0 = el.getBoundingClientRect(); if (r0.height < innerHeight * .8 && (r0.top < 60 || r0.bottom > innerHeight - 20)) el.scrollIntoView({ block: 'center' }); }
+      drawCard(st, el);
+    }
+    if (st.view && S.view !== st.view) { location.hash = '#' + st.view; setTimeout(render, 450); } else setTimeout(render, 60);
+  }
+  function drawCard(st, el) {
+    var ov = $('#tour-ov'), c = $('#tour-card');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'tour-ov'; document.body.appendChild(ov); ov.addEventListener('click', function (e) { e.stopPropagation(); }); }
+    if (!c) {
+      c = document.createElement('div'); c.id = 'tour-card'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); document.body.appendChild(c);
+      c.addEventListener('click', function (e) { var b = e.target.closest('[data-tr]'); if (!b) return; var a = b.getAttribute('data-tr'); if (a === 'next') go(1); else if (a === 'back') go(-1); else endTour(); });
+      document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place);
+    }
+    tour.el = el;
+    var n = tour.L.length, last = tour.i === n - 1;
+    c.innerHTML = '<div class="tr-n">' + (tour.i + 1) + ' DE ' + n + '</div><h3>' + esc(st.t) + '</h3><p>' + esc(st.x) + '</p><div class="tr-f"><button type="button" class="tr-skip" data-tr="skip">' + (last ? '' : 'Pular tour') + '</button><span class="tr-bt">' + (tour.i > 0 ? '<button type="button" class="btn sm" data-tr="back">Voltar</button>' : '') + '<button type="button" class="btn primary sm" data-tr="next">' + (last ? 'Concluir' : 'Próximo') + '</button></span></div>';
+    place(); var nb = c.querySelector('[data-tr=next]'); if (nb) nb.focus();
+  }
+  function place() {
+    if (!tour) return; var ov = $('#tour-ov'), c = $('#tour-card'); if (!ov || !c) return;
+    var el = tour.el, vw = innerWidth, vh = innerHeight;
+    if (el) {
+      var r = el.getBoundingClientRect(), pad = 6;
+      ov.className = 'hl'; ov.style.cssText = 'left:' + (r.left - pad) + 'px;top:' + (r.top - pad) + 'px;width:' + (r.width + pad * 2) + 'px;height:' + (r.height + pad * 2) + 'px';
+    } else { ov.className = ''; ov.style.cssText = ''; }
+    var cw = Math.min(360, vw - 24); c.style.width = cw + 'px';
+    var ch = c.offsetHeight, x, y;
+    if (!el) { x = (vw - cw) / 2; y = Math.max(12, (vh - ch) / 2); }
+    else {
+      var rr = el.getBoundingClientRect(), big = rr.height > vh * .6;
+      x = Math.min(Math.max(12, rr.left + rr.width / 2 - cw / 2), vw - cw - 12);
+      if (big) { y = vh - ch - 16; }
+      else if (rr.bottom + 14 + ch < vh) y = rr.bottom + 14;
+      else if (rr.top - 14 - ch > 0) y = rr.top - 14 - ch;
+      else y = vh - ch - 16;
+    }
+    c.style.left = x + 'px'; c.style.top = Math.max(8, y) + 'px';
+  }
+  A.startTour = startTour; A.openHelp = openPanel;
+})();

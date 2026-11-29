@@ -5,6 +5,7 @@
   A.appName = window.APP_NAME || 'Acompanha';
   var $ = A.$ = function (s, r) { return (r || document).querySelector(s); };
   A.$$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  A.genPass = function () { var c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', o = '', a = new Uint32Array(10); (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < 10; i++) o += c[a[i] % c.length]; return o; };
   A.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var pad = A.pad = function (n) { return (n < 10 ? '0' : '') + n; };
   A.newId = function () { return DB.newId(); };
@@ -18,6 +19,7 @@
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     play: '<path d="M7 4l13 8-13 8z"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1.9-1.1 1.6"/><path d="M12 17h.01"/>',
     pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
@@ -49,6 +51,7 @@
   A.ic = function (n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; };
 
   /* ---------- Datas e tempo ---------- */
+  A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };

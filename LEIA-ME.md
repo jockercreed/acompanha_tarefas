@@ -108,7 +108,19 @@ textos em **Authentication → Email Templates**.
   baixe esse arquivo para a pasta e ajuste o carregamento em `db.js`.
 - O tempo real depende do Realtime do Supabase; se estiver indisponível, o app atualiza sozinho a cada 30 s.
 
+## Novidades desta versão
+
+- **Tipo de negócio (nichos):** ao criar a conta, o gestor escolhe padaria, loja de roupas, restaurante, salão, oficina, clínica, limpeza, obras, escritório ou geral. O sistema já cria campos, motivos de pausa e rotinas sugeridas (desativadas, para revisar). Dá para trocar em Configurações → Tipo de negócio.
+- **Senha de exclusão:** o gestor define em Configurações. Com ela, qualquer exclusão (tarefas, pessoas, equipes, campos, departamentos, rotinas, usuários, fotos, comentários, motivos de pausa) pede a senha, e o banco também confere. A senha fica oculta (botão do olho) e só o gestor e quem ele liberar conseguem vê-la.
+- **Supervisor gerencia a equipe:** vê só pessoas e equipes do seu departamento, convida/remove funcionários dele (cartão "Minha equipe").
+- **Senha provisória:** ao cadastrar usuário o sistema gera uma senha aleatória para você repassar; no primeiro login a pessoa cria a própria senha.
+- **Permissão de edição:** regra geral em Configurações e opção por tarefa ("O funcionário pode editar esta tarefa").
+- **Fotos com ajuste e corte:** foto do usuário e logo da empresa (arraste e use o zoom).
+- **Formulário de tarefa configurável (aba Campos):** ordem, nome, obrigatório, ocultar, aceitar datas passadas e limite de dias à frente.
+- **Ajuda flutuante e tour guiado:** botão "?" com tour passo a passo, respostas rápidas e busca de dúvidas.
+- Rode o `atualizar-banco.sql` no Supabase (pode repetir sem problema).
+
 ## Arquivos
 
-`index.html`, `styles.css`, `core.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
+`index.html`, `styles.css`, `core.js`, `niches.js`, `tour.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
 `supabase-config.js` (suas chaves), `supabase.sql` (banco novo), `atualizar-banco.sql` (quem já instalou), `sw.js` + `manifest.webmanifest` + `icons/` (PWA).
