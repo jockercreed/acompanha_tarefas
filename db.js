@@ -68,7 +68,7 @@
         var email = (o.email || '').trim().toLowerCase();
         if (!o.company || !o.name) fail('Preencha o nome da empresa e o seu nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
-        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        if ((o.pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         var us = users();
         if (us[email]) fail('Este e-mail já está cadastrado.');
         return sha(o.pw).then(function (h) {
@@ -86,7 +86,7 @@
       reset: function () { fail('Em modo demonstração não há recuperação de senha. Com o Supabase ativo, o e-mail de redefinição é enviado.'); },
       onRecovery: function () { },
       updatePassword: function (pw) {
-        if ((pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        if ((pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         var email = rd('session', null), us = users(); if (!email || !us[email]) fail('Entre novamente.');
         return sha(pw).then(function (h) { us[email].hash = h; us[email].mustPw = false; wr('users', us); });
       },
@@ -123,7 +123,7 @@
         var email = (o.email || '').trim().toLowerCase();
         if (!o.name) fail('Informe o nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
-        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        if ((o.pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         var us = users();
         if (us[email]) fail('Este e-mail já está cadastrado.');
         return sha(o.pw).then(function (h) {
@@ -222,7 +222,7 @@
         var email = (o.email || '').trim();
         if (!o.name) fail('Preencha o seu nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
-        if ((o.pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        if ((o.pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         return wrap(sb.auth.signUp({ email: email, password: o.pw, options: { data: { company: (o.company || '').trim(), name: o.name.trim() }, emailRedirectTo: location.origin + location.pathname } })).then(function (r) {
           var u = r.data && r.data.user;
           if (u && u.identities && !u.identities.length) fail('Este e-mail já está cadastrado.');
@@ -232,7 +232,7 @@
       signOut: function () { return sb.auth.signOut(); },
       reset: function (email) { return wrap(sb.auth.resetPasswordForEmail((email || '').trim(), { redirectTo: location.origin + location.pathname })); },
       updatePassword: function (pw) {
-        if ((pw || '').length < 6) fail('A senha precisa ter pelo menos 6 caracteres.');
+        if ((pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         return wrap(sb.auth.updateUser({ password: pw, data: { mustPw: false } }));
       },
       loadProfile: function (uid) {

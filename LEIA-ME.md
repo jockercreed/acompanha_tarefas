@@ -125,6 +125,12 @@ textos em **Authentication → Email Templates**.
 - **Filtros de múltipla escolha e campos clicáveis:** em Tarefas e Relatórios dá para combinar situação, responsável, equipe, departamento e campos de lista. Tocar no nome da pessoa, equipe, departamento ou valor de campo no cartão aplica o filtro.
 - **Duplicar tarefa:** regra em Configurações → "Funcionário pode duplicar tarefas".
 - **Personalizar o visual:** temas prontos, foto ou degradê de fundo (com clareamento e desfoque), transparência e cor das janelas, cor da barra e da página e arredondamento. Cada pessoa tem o seu.
+- **Segurança:** o arquivo `vercel.json` já envia cabeçalhos de proteção (CSP restritiva contra injeção de script, sem iframes, nosniff, HSTS, política de referência e de permissões). Todo texto digitado é escapado antes de aparecer na tela, imagens só aceitam `data:` ou o seu Supabase, há bloqueio de tentativas de login repetidas, senha com no mínimo 8 caracteres e o banco aplica RLS e a senha de exclusão no servidor. Mantenha o `vercel.json` na raiz do projeto ao publicar.
+- **Sair sozinho por inatividade:** Configurações → Segurança (desligado por padrão).
+- **Barra de navegação:** em Configurações, escolha entre acompanhar a tela ou ficar estática (rola junto com a página). A barra inferior do celular nunca é transparente.
+- **Textos longos correm sozinhos** de um lado a outro (ida e volta) em vez de ficarem cortados; no celular as tabelas viram cartões, sem rolagem lateral.
+- **Botão de ajuda** menor, pulsando e sempre colado numa das laterais.
+- **Atalhos:** `N` cria tarefa e `/` busca. Aviso de "sem internet" no topo.
 - Rode o `atualizar-banco.sql` no Supabase (pode repetir sem problema).
 
 ## Arquivos

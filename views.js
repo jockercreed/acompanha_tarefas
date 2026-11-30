@@ -17,8 +17,8 @@
   A.isGestor = function () { return !!(S.me && S.me.role === 'gestor'); };
   A.DEFAULT_REASONS = ['Almoço', 'Falta de material', 'Aguardando cliente', 'Deslocamento', 'Problema no equipamento', 'Chuva / clima', 'Outra urgência'];
   A.pauseReasons = function () { return Array.isArray(S.ws.pauseReasons) ? S.ws.pauseReasons : A.DEFAULT_REASONS; };
-  A.photoOf = function (uid) { if (S.me && uid === S.me.uid && A.prefs.photo) return A.prefs.photo; var m = uid && S.members.filter(function (x) { return x.uid === uid; })[0]; return (m && m.prefs && m.prefs.photo) || ''; };
-  A.avHtml = function (name, uid, cls) { var ph = A.photoOf(uid); return '<span class="av' + (cls ? ' ' + cls : '') + '">' + (ph ? '<img src="' + esc(ph) + '" alt="">' : esc((name || '?').charAt(0).toUpperCase())) + '</span>'; };
+  A.photoOf = function (uid) { if (S.me && uid === S.me.uid && A.prefs.photo) return A.safeImg(A.prefs.photo); var m = uid && S.members.filter(function (x) { return x.uid === uid; })[0]; return A.safeImg((m && m.prefs && m.prefs.photo) || ''); };
+  A.avHtml = function (name, uid, cls) { var ph = A.photoOf(uid); return '<span class="av' + (cls ? ' ' + cls : '') + '">' + (ph ? '<img src="' + esc(A.safeImg(ph)) + '" alt="">' : esc((name || '?').charAt(0).toUpperCase())) + '</span>'; };
   A.roleName = function (r) { return r === 'gestor' ? 'Gestor' : r === 'supervisor' ? 'Supervisor' : 'Funcionário'; };
   A.isSup = function () { return !!(S.me && S.me.role === 'supervisor'); };
   A.myDept = function () { return (S.me && S.me.dept) || ''; };
@@ -111,7 +111,7 @@
     return {
       tabs: items.map(function (n) { return '<a class="tab" href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + (n[0] === 'config' ? 'Configurações' : n[1]) + '</a>'; }).join(''),
       bottom: items.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + n[1] + '</a>'; }).join(''),
-      brand: (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : '<span class="logo">' + ic('tasks') + '</span>') + '<span class="nm">' + esc(S.ws.name || A.appName) + '</span>'
+      brand: (S.ws.logo ? '<img src="' + esc(A.safeImg(S.ws.logo)) + '" alt="">' : '<span class="logo">' + ic('tasks') + '</span>') + '<span class="nm">' + esc(S.ws.name || A.appName) + '</span>'
     };
   };
 
@@ -285,7 +285,7 @@
   A.attGridHtml = function (t, list) {
     if (!list.length) return '<p class="sub">Nenhuma foto.</p>';
     return '<div class="att-grid">' + list.map(function (a) {
-      return '<div class="att"><button type="button" class="th" data-act="att-open" data-id="' + esc(a.id) + '" aria-label="Abrir foto ' + esc(a.name) + '"><img src="' + esc(a.thumb) + '" alt="' + esc(a.name) + '"></button>' +
+      return '<div class="att"><button type="button" class="th" data-act="att-open" data-id="' + esc(a.id) + '" aria-label="Abrir foto ' + esc(a.name) + '"><img src="' + esc(A.safeImg(a.thumb)) + '" alt="' + esc(a.name) + '"></button>' +
         (a.by === S.me.uid || A.canManage(t) ? '<button type="button" class="x" data-act="att-del" data-id="' + esc(a.id) + '" aria-label="Apagar foto">' + ic('x') + '</button>' : '') + '</div>';
     }).join('') + '</div>';
   };
@@ -557,7 +557,7 @@
       A.LOOKS.map(function (l, i) { return '<button type="button" class="look" data-act="look-preset" data-i="' + i + '" aria-pressed="' + (p.accent === l.c && sel === l.bg && !hasImg) + '"><i style="background:' + (l.bg ? A.BG[l.bg] : l.c) + '"></i>' + l.n + '</button>'; }).join('') + '</div>' +
       '<p class="sub" style="margin-bottom:6px">Fundo</p><div class="look-row"><button type="button" class="look" data-act="bg-set" data-v="" aria-pressed="' + (!hasImg && !sel) + '"><i style="background:var(--bg)"></i>Sem fundo</button>' +
       Object.keys(A.BG).map(function (k) { return '<button type="button" class="look" data-act="bg-set" data-v="' + k + '" aria-pressed="' + (!hasImg && sel === k) + '"><i style="background:' + A.BG[k] + '"></i>' + A.BG_NAMES[k] + '</button>'; }).join('') +
-      '<label class="look" for="bg-file" style="cursor:pointer"><i style="display:grid;place-items:center;background:var(--surface2)' + (hasImg ? ';background-image:url(' + "'" + esc(p.bgImg) + "'" + ')' : '') + '">' + (hasImg ? '' : ic('camera')) + '</i>' + (hasImg ? 'Sua foto' : 'Usar foto') + '</label><input type="file" id="bg-file" accept="image/*" hidden>' +
+      '<label class="look" for="bg-file" style="cursor:pointer"><i style="display:grid;place-items:center;background:var(--surface2)' + (hasImg ? ';background-image:url(' + "'" + esc(A.safeImg(p.bgImg)) + "'" + ')' : '') + '">' + (hasImg ? '' : ic('camera')) + '</i>' + (hasImg ? 'Sua foto' : 'Usar foto') + '</label><input type="file" id="bg-file" accept="image/*" hidden>' +
       (hasImg ? '<button type="button" class="look" data-act="bg-set" data-v=""><i style="display:grid;place-items:center;background:var(--surface2)">' + ic('trash') + '</i>Remover foto</button>' : '') + '</div>' +
       ((hasImg || sel) ? rg('bgDim', 'Clarear / escurecer o fundo', 'Ajuda a ler o texto sobre a imagem', 0, 85, 30, '%') + rg('bgBlur', 'Desfoque do fundo', 'Suaviza a foto', 0, 20, 0, 'px') : '') +
       rg('glass', 'Transparência dos cartões', '100% = sólidos; menos deixa o fundo aparecer', 60, 100, (hasImg || sel) ? 90 : 100, '%') +
@@ -572,15 +572,17 @@
     h += '<section class="card"><h3>Aparência</h3><div class="setting"><div class="tx"><b>Tema</b><span>Claro, escuro ou igual ao aparelho</span></div><div class="seg">' + [['light', 'Claro'], ['dark', 'Escuro'], ['auto', 'Auto']].map(function (x) { return '<button data-act="pref" data-k="theme" data-v="' + x[0] + '" aria-pressed="' + (p.theme === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="setting"><div class="tx"><b>Cor de destaque</b><span>Cabeçalho e botões principais</span></div><div class="ctl"><div class="swatches">' + SWATCH.map(function (c) { return '<button class="sw" style="background:' + c + '" data-act="pref" data-k="accent" data-v="' + c + '" aria-pressed="' + (p.accent.toLowerCase() === c.toLowerCase()) + '" aria-label="Cor ' + c + '"></button>'; }).join('') + '</div><input type="color" data-pref="accent" value="' + esc(p.accent) + '" aria-label="Escolher outra cor"></div></div>' +
       '<div class="setting"><div class="tx"><b>Cor do botão de notificações</b><span>Padrão: branco</span></div><div class="ctl"><input type="color" data-pref="bell" value="' + esc(p.bell) + '" aria-label="Cor do sino"><button class="btn sm" data-act="pref" data-k="bell" data-v="#FFFFFF">Branco</button></div></div>' +
-      sw('compact', 'Modo compacto', 'Menos espaço entre os itens — cabe mais na tela') + '</section>';
+      sw('compact', 'Modo compacto', 'Menos espaço entre os itens — cabe mais na tela') +
+      '<div class="setting"><div class="tx"><b>Barra de navegação</b><span>Acompanha: fica sempre visível. Estática: rola junto com a página.</span></div><div class="seg">' + [['follow', 'Acompanha'], ['static', 'Estática']].map(function (o) { return '<button type="button" data-act="nav-mode" data-v="' + o[0] + '" aria-pressed="' + ((p.navMode || 'follow') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div></section>';
     h += A.lookHtml();
+    h += '<section class="card"><h3>Segurança</h3><div class="setting"><div class="tx"><b>Sair sozinho por inatividade</b><span>Encerra a sessão neste aparelho se ninguém mexer. Protege quem esquece o sistema aberto.</span></div><div class="ctl"><select data-pref="idleMin" aria-label="Sair por inatividade">' + [[0, 'Nunca'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas']].map(function (o) { return '<option value="' + o[0] + '"' + ((+p.idleMin || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div><p class="sub" style="margin-top:8px">Proteções ativas: senhas com no mínimo 8 caracteres, bloqueio temporário após várias tentativas de login, dados validados no banco e política de segurança do navegador (CSP).</p></section>';
     h += '<section class="card"><h3>Notificações</h3><div class="setting"><div class="tx"><b>Avisar antes do prazo</b><span>Tarefa aparece como “vencendo” neste tempo</span></div><select data-pref="warnMin" style="width:auto">' + [5, 10, 15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (p.warnMin === m ? ' selected' : '') + '>' + (m >= 60 ? m / 60 + ' h' : m + ' min') + '</option>'; }).join('') + '</select></div>' +
       '<div class="setting"><div class="tx"><b>Avisos do navegador</b><span id="perm-txt">' + A.permText() + '</span></div><button class="btn sm" data-act="n-perm">' + (p.browserNotify ? 'Desligar' : 'Ativar') + '</button></div>' +
       sw('sound', 'Som ao receber aviso', 'Um “bip” curto quando algo atrasar ou estiver vencendo') + '</section>';
     h += '<section class="card"><h3>Deixar mais limpo</h3>' + sw('showWhy', 'Mostrar “Por quê” nos cartões', 'O objetivo da tarefa') + sw('showHow', 'Mostrar “Como” nos cartões', 'O método ou passos') + sw('showHist', 'Mostrar histórico de tempo', 'Pausas e trechos trabalhados') + sw('hideDone', 'Esconder concluídas na lista', 'Elas continuam nos relatórios') + sw('confirm', 'Pedir confirmação nas ações', 'Mostra um aviso antes de salvar, iniciar, aprovar, mudar perfis ou regras. Exclusões sempre pedem confirmação') +
       '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
     if (g) {
-      h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(S.ws.logo) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
+      h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(A.safeImg(S.ws.logo)) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
         '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar e ajustar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';
       var R = A.rules();
       function rsw(k, title, desc) { return '<div class="setting"><div class="tx"><b>' + title + '</b><span>' + desc + '</span></div><label class="switch"><input type="checkbox" data-rule="' + k + '"' + (R[k] ? ' checked' : '') + ' aria-label="' + esc(title) + '"><i></i></label></div>'; }

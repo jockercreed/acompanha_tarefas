@@ -53,7 +53,7 @@
     if (!S.me) return A.helpUnmount();
     if ($('#help-fab')) return;
     var b = document.createElement('button'); b.id = 'help-fab'; b.type = 'button'; b.setAttribute('aria-label', 'Ajuda e tour'); b.title = 'Ajuda e tour'; b.innerHTML = ic('help');
-    b.addEventListener('click', function () { var tp = $('#help-tip'); if (tp) tp.remove(); b.classList.remove('pulse'); var p = $('#help-panel'); if (p) closePanel(); else openPanel(); });
+    b.addEventListener('click', function () { var tp = $('#help-tip'); if (tp) tp.remove(); var p = $('#help-panel'); if (p) closePanel(); else openPanel(); });
     document.body.appendChild(b);
     if (!A.prefs.tourDone && !tour) autoStart(0);
     fabApply(b); window.addEventListener('resize', function () { var x = $('#help-fab'); if (x) fabApply(x); });
@@ -69,15 +69,14 @@
     }, n ? 1500 : 1800);
   }
   /* botão flutuante arrastável: gruda sempre numa das bordas */
-  function fabEdge() { var e = A.prefs.fabPos; return e && e.e ? e : { e: 'right', p: 0.82 }; }
+  function fabEdge() { var e = A.prefs.fabPos; if (!e || !e.e) return { e: 'right', p: 0.82 }; if (e.e === 'top' || e.e === 'bottom') return { e: e.p > .5 ? 'right' : 'left', p: .82 }; return e; }
   function fabApply(b) {
-    var pos = fabEdge(), W = window.innerWidth, H = window.innerHeight, sz = 52, m = 12, top = 64, bot = W < 900 ? 76 : 16, st = b.style;
+    var pos = fabEdge(), W = window.innerWidth, H = window.innerHeight, sz = 44, m = 10, top = 64, bot = W < 900 ? 76 : 16, st = b.style;
     st.left = st.right = st.top = st.bottom = 'auto';
     var vy = Math.round(top + pos.p * Math.max(0, H - top - bot - sz)), vx = Math.round(m + pos.p * Math.max(0, W - 2 * m - sz));
     if (pos.e === 'left') { st.left = m + 'px'; st.top = vy + 'px'; }
     else if (pos.e === 'right') { st.right = m + 'px'; st.top = vy + 'px'; }
-    else if (pos.e === 'top') { st.top = top + 'px'; st.left = vx + 'px'; }
-    else { st.bottom = bot + 'px'; st.left = vx + 'px'; }
+
     document.body.setAttribute('data-fab', pos.e);
   }
   A.fabPlace = function (el) {
@@ -99,10 +98,7 @@
     function up() {
       if (!down) return; down = false; b.classList.remove('drag'); if (!moved) return;
       var r = b.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      var d = { left: cx, right: W - cx, top: cy, bottom: H - cy }, e = 'right', k;
-      for (k in d) if (d[k] < d[e]) e = k;
-      var top = 64, bot = W < 900 ? 76 : 16, m = 12, p;
-      if (e === 'left' || e === 'right') p = (r.top - top) / Math.max(1, H - top - bot - r.height); else p = (r.left - m) / Math.max(1, W - 2 * m - r.width);
+      var e = cx < W / 2 ? 'left' : 'right', top = 64, bot = W < 900 ? 76 : 16, p = (r.top - top) / Math.max(1, H - top - bot - r.height);
       p = Math.max(0, Math.min(1, p)); A.savePrefs({ fabPos: { e: e, p: p } }); b.style.transition = 'left .18s,right .18s,top .18s,bottom .18s'; fabApply(b); setTimeout(function () { b.style.transition = ''; }, 250);
       b.setAttribute('data-moved', '1'); setTimeout(function () { b.removeAttribute('data-moved'); }, 300);
     }
@@ -111,10 +107,10 @@
   }
   function offer() {
     if (A.prefs.tourDone || !S.me || $('#help-panel') || tour || $('#help-tip')) return;
-    var f = $('#help-fab'); if (!f) return; f.classList.add('pulse');
+    var f = $('#help-fab'); if (!f) return; 
     var t = document.createElement('div'); t.id = 'help-tip'; t.textContent = 'Novo por aqui? Toque para conhecer o sistema.';
-    t.addEventListener('click', function () { t.remove(); f.classList.remove('pulse'); openPanel('Quer conhecer o sistema em poucos passos?'); });
-    document.body.appendChild(t); A.fabPlace(t); setTimeout(function () { if (t.parentNode) t.remove(); f.classList.remove('pulse'); }, 12000);
+    t.addEventListener('click', function () { t.remove(); openPanel('Quer conhecer o sistema em poucos passos?'); });
+    document.body.appendChild(t); A.fabPlace(t); setTimeout(function () { if (t.parentNode) t.remove(); }, 12000);
   }
   function openPanel(greet) {
     closePanel();

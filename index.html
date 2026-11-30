@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Acompanha</title>
 <meta name="description" content="Acompanhe o que está sendo feito, como e por quê — com prazos, pausas e relatórios.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0A7C86">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -54,10 +55,6 @@
 <script src="views.js"></script>
 <script src="tour.js"></script>
 <script src="main.js"></script>
-<script>
-  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-  }
-</script>
+<script src="boot.js"></script>
 </body>
 </html>
