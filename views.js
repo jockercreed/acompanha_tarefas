@@ -560,7 +560,7 @@
       '<label class="look" for="bg-file" style="cursor:pointer"><i style="display:grid;place-items:center;background:var(--surface2)' + (hasImg ? ';background-image:url(' + "'" + esc(p.bgImg) + "'" + ')' : '') + '">' + (hasImg ? '' : ic('camera')) + '</i>' + (hasImg ? 'Sua foto' : 'Usar foto') + '</label><input type="file" id="bg-file" accept="image/*" hidden>' +
       (hasImg ? '<button type="button" class="look" data-act="bg-set" data-v=""><i style="display:grid;place-items:center;background:var(--surface2)">' + ic('trash') + '</i>Remover foto</button>' : '') + '</div>' +
       ((hasImg || sel) ? rg('bgDim', 'Clarear / escurecer o fundo', 'Ajuda a ler o texto sobre a imagem', 0, 85, 30, '%') + rg('bgBlur', 'Desfoque do fundo', 'Suaviza a foto', 0, 20, 0, 'px') : '') +
-      rg('glass', 'Transparência das janelas', '100% = sólidas; menos deixa o fundo aparecer', 40, 100, (hasImg || sel) ? 88 : 100, '%') +
+      rg('glass', 'Transparência dos cartões', '100% = sólidos; menos deixa o fundo aparecer', 60, 100, (hasImg || sel) ? 90 : 100, '%') +
       cl('cardColor', 'Cor das janelas e cartões', 'Fundo dos cartões e janelas', '#FFFFFF') + cl('barColor', 'Cor da barra superior', 'Padrão: cor de destaque', p.accent || '#0A7C86') + cl('pageColor', 'Cor do fundo da página', 'Aparece quando não há foto', '#F3F6F7') +
       rg('radius', 'Arredondamento dos cantos', 'De retos a bem redondos', 6, 24, 14, 'px') +
       '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="look-reset" data-k="all">Restaurar visual padrão</button></div></section>';

@@ -190,13 +190,18 @@
       if (img) { L.style.backgroundImage = img; L.style.filter = blur ? 'blur(' + blur + 'px)' : ''; L.style.inset = blur ? (-2 * blur) + 'px' : '0'; D.style.background = dark ? 'rgba(8,16,20,' + dim / 100 + ')' : 'rgba(255,255,255,' + dim / 100 + ')'; }
     }
     var base = dark ? { bg: '#0E1A1D', sf: '#152428', s2: '#1C3036' } : { bg: '#F3F6F7', sf: '#FFFFFF', s2: '#EBF0F2' };
-    var card = HEX.test(p.cardColor) ? p.cardColor : '', alpha = Math.max(40, Math.min(100, p.glass == null ? (img ? 88 : 100) : +p.glass)) / 100;
-    if (HEX.test(p.pageColor)) s.setProperty('--bg', p.pageColor); else s.removeProperty('--bg');
+    var card = HEX.test(p.cardColor) ? p.cardColor : '', alpha = Math.max(60, Math.min(100, p.glass == null ? (img ? 90 : 100) : +p.glass)) / 100;
+    var pageBg = HEX.test(p.pageColor) ? p.pageColor : (card ? mix(card, '#000000', lum(card) > .45 ? .04 : .3) : '');
+    if (pageBg) s.setProperty('--bg', pageBg); else s.removeProperty('--bg');
+    if (pageBg && !img) { s.setProperty('--page-fg', lum(pageBg) > .45 ? '#13262B' : '#E6F0F2'); s.setProperty('--page-muted', lum(pageBg) > .45 ? '#587178' : '#93AAB1'); } else { s.removeProperty('--page-fg'); s.removeProperty('--page-muted'); }
+    var solid = card || base.sf;
+    if (img || card) { s.setProperty('--surface-solid', solid); s.setProperty('--field', mix(solid, dark ? '#ffffff' : '#000000', dark ? .05 : .03)); } else { s.removeProperty('--surface-solid'); s.removeProperty('--field'); }
     if (card || alpha < 1) {
       var sf = card || base.sf, s2 = card ? mix(card, dark ? '#ffffff' : '#000000', dark ? .06 : .05) : base.s2;
+      s.setProperty('--surface-solid', sf); s.setProperty('--surface2-solid', s2);
       s.setProperty('--surface', 'rgba(' + rgb(sf).join(',') + ',' + alpha + ')'); s.setProperty('--surface2', 'rgba(' + rgb(s2).join(',') + ',' + alpha + ')');
       if (card) { s.setProperty('--fg', lum(card) > .45 ? '#13262B' : '#E6F0F2'); s.setProperty('--muted', lum(card) > .45 ? '#587178' : '#93AAB1'); } else { s.removeProperty('--fg'); s.removeProperty('--muted'); }
-    } else { ['--surface', '--surface2', '--fg', '--muted'].forEach(function (k) { s.removeProperty(k); }); }
+    } else { ['--surface', '--surface2', '--surface-solid', '--surface2-solid', '--fg', '--muted'].forEach(function (k) { s.removeProperty(k); }); }
     if (alpha < 1) root.setAttribute('data-glass', '1'); else root.removeAttribute('data-glass');
     if (HEX.test(p.barColor)) { s.setProperty('--top-bg', p.barColor); s.setProperty('--top-fg', lum(p.barColor) > .5 ? '#10252A' : '#FFFFFF'); } else { s.removeProperty('--top-bg'); s.removeProperty('--top-fg'); }
     var rd = +p.radius; if (rd >= 6 && rd <= 24) s.setProperty('--radius', rd + 'px'); else s.removeProperty('--radius');

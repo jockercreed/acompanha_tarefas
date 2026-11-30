@@ -817,8 +817,8 @@
       case 'r-del': S.confirmDel = 'r' + id; render(); break;
       case 'r-del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.remove(S.wid, 'recurring', id, pw).then(function () { toast('Rotina excluída (as tarefas já criadas ficam)'); }); }); break;
       case 't-status': { var sv = el.getAttribute('data-s'); if (sv === 'all') S.f.status = []; else { var ix = S.f.status.indexOf(sv); if (ix >= 0) S.f.status.splice(ix, 1); else S.f.status.push(sv); } render(); break; }
-      case 'look-preset': { var lk = A.LOOKS[+el.getAttribute('data-i')]; A.savePrefs({ accent: lk.c, bgPreset: lk.bg, bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: lk.bg ? 88 : 100 }); render(true); break; }
-      case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 88 : 100 }); render(true); break;
+      case 'look-preset': { var lk = A.LOOKS[+el.getAttribute('data-i')]; A.savePrefs({ accent: lk.c, bgPreset: lk.bg, bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: lk.bg ? 90 : 100 }); render(true); break; }
+      case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 90 : 100 }); render(true); break;
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
       case 'fl-open': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = !S.repFOpen; else S.fOpen = !S.fOpen; render(true); break;
       case 'fl-tog': case 'fl-add': { var F = el.getAttribute('data-sc') === 'rep' ? S.rep.f : S.f, k = el.getAttribute('data-k'), v = el.getAttribute('data-v'), arr;
@@ -982,7 +982,7 @@
     if (el.id === 'r-to') { S.rep.to = el.value; render(true); }
     if (el.id === 'r-group') { S.rep.group = el.value; render(true); }
     if (el.id === 'd-group') { S.dash.group = el.value; render(true); }
-    if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 88 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
+    if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 90 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
     if (el.hasAttribute('data-pref')) {
       var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
       A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts();
