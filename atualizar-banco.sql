@@ -350,16 +350,37 @@ begin
 end $$;
 
 create or replace function public.del_member(target uuid, pass text) returns void
-language plpgsql set search_path = public as $$
-declare n int;
+language plpgsql security definer set search_path = public, auth as $$
+declare n int; me uuid := auth.uid(); w uuid := public.current_wid(); tr text; td text;
 begin
+  if me is null or w is null then raise exception 'Não foi possível remover (sem permissão).'; end if;
+  if target = me then raise exception 'Você não pode remover a si mesmo.'; end if;
   if not public.del_pass_ok(pass) then raise exception 'Senha de exclusão incorreta.'; end if;
+  select role, nullif(dept,'') into tr, td from public.profiles where id = target and wid = w;
+  if tr is null then raise exception 'Não foi possível remover (sem permissão).'; end if;
+  if not (public.is_gestor() or (public.is_supervisor() and public.my_dept() is not null and td = public.my_dept() and tr = 'tecnico')) then
+    raise exception 'Não foi possível remover (sem permissão).';
+  end if;
   perform set_config('app.del_ok', 'on', true);
-  delete from public.profiles where id = target and wid = public.current_wid();
+  delete from public.profiles where id = target and wid = w;
   get diagnostics n = row_count;
   perform set_config('app.del_ok', 'off', true);
   if n = 0 then raise exception 'Não foi possível remover (sem permissão).'; end if;
+  -- apaga também o login (auth), para o e-mail poder ser cadastrado de novo com outra senha
+  delete from auth.users where id = target;
 end $$;
+
+-- Libera um e-mail "órfão" (login sem perfil, de exclusões antigas) antes de convidar de novo
+create or replace function public.release_email(p_email text) returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if auth.uid() is null or not (public.is_gestor() or public.is_supervisor()) then return; end if;
+  delete from auth.users u
+   where lower(u.email) = lower(coalesce(p_email, ''))
+     and not exists (select 1 from public.profiles p where p.id = u.id);
+end $$;
+revoke all on function public.release_email(text) from public, anon;
+grant execute on function public.release_email(text) to authenticated;
 
 create or replace function public.del_invite(inv uuid, pass text) returns void
 language plpgsql set search_path = public as $$

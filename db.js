@@ -307,7 +307,9 @@
         if (!o.name) fail('Informe o nome.');
         if (!chkEmail(email)) fail('Digite um e-mail válido.');
         var row = { wid: wid, email: email, name: o.name.trim(), role: o.role || 'tecnico', tmp: o.pw || '' }; if (o.dept) row.dept = o.dept;
-        return wrap(sb.from('invites').insert(row)).then(function () { if (active) active.refresh('invites'); })
+        /* limpa um login antigo "órfão" do mesmo e-mail (exclusões antigas) para a senha gerada funcionar */
+        var rel = Promise.resolve(sb.rpc('release_email', { p_email: email })).then(function () {}, function () {});
+        return rel.then(function () { return wrap(sb.from('invites').insert(row)); }).then(function () { if (active) active.refresh('invites'); })
           .catch(function (e) { if (/duplicate|unique/i.test(e.message)) fail('Este e-mail já foi convidado.'); throw e; });
       },
       removeInvite: function (wid, id, pass) { return wrap(sb.rpc('del_invite', { inv: id, pass: pass || '' })).then(function () { if (active) active.refresh('invites'); }); },

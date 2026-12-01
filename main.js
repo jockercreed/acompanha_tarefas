@@ -215,12 +215,13 @@
   function now() { return Date.now(); }
   function renderChrome() {
     var c = A.chromeHtml(), al = A.alerts(now());
-    $('#tabs').innerHTML = c.tabs; $('#bottom').innerHTML = c.bottom; $('#brand').innerHTML = c.brand;
+    var setH = function (el, h) { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
+    setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand);
     var nLate = al.late.length, nSoon = al.soon.length, n = nLate + nSoon + A.pending().length;
-    $('#bell-btn').innerHTML = ic('bell') + (n ? '<span class="badge' + (nLate ? '' : ' soft') + '">' + (n > 99 ? '99+' : n) + '</span>' : '');
+    setH($('#bell-btn'), ic('bell') + (n ? '<span class="badge' + (nLate ? '' : ' soft') + '">' + (n > 99 ? '99+' : n) + '</span>' : ''));
     $('#bell-btn').setAttribute('aria-label', 'Notificações' + (n ? ' (' + n + ' pendentes)' : ''));
-    $('#theme-btn').innerHTML = ic(A.isDark() ? 'sun' : 'moon');
-    var ph = A.photoOf(S.me.uid); $('#me-btn').innerHTML = ph ? '<img src="' + esc(A.safeImg(ph)) + '" alt="">' : esc((S.me.name || '?').charAt(0).toUpperCase());
+    setH($('#theme-btn'), ic(A.isDark() ? 'sun' : 'moon'));
+    var ph = A.photoOf(S.me.uid); setH($('#me-btn'), ph ? '<img src="' + esc(A.safeImg(ph)) + '" alt="">' : esc((S.me.name || '?').charAt(0).toUpperCase()));
     document.title = (S.ws.name || A.appName) + ' · ' + A.appName; if (A.helpMount) A.helpMount();
     $('#install-btn').hidden = !S.installEvt;
     if (S.notifOpen) $('#notif-root').innerHTML = A.notifHtml(now());
@@ -232,16 +233,17 @@
     renderChrome();
     var main = $('#main'), t = now(), ae = document.activeElement, fid = ae && ae.id, ss = ae && ae.selectionStart;
     if (S.view === 'tarefas' && !full && $('#t-list')) {
-      var od = openDetails(); $('#t-list').innerHTML = A.tasksListHtml(t); reopenDetails(od); return;
+      var od = openDetails(), lh = A.tasksListHtml(t); if ($('#t-list')._h !== lh) { $('#t-list').innerHTML = lh; $('#t-list')._h = lh; } main._h = null; reopenDetails(od); return;
     }
-    var od2 = openDetails();
-    if (S.view === 'tarefas') main.innerHTML = A.tasksHtml(t);
-    else if (S.view === 'dashboard') main.innerHTML = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
-    else if (S.view === 'relatorios') main.innerHTML = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
-    else if (S.view === 'rotinas') main.innerHTML = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
-    else if (S.view === 'equipes') main.innerHTML = A.canView('equipes') ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
-    else if (S.view === 'campos') main.innerHTML = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
-    else main.innerHTML = A.settingsHtml();
+    var od2 = openDetails(), html;
+    if (S.view === 'tarefas') html = A.tasksHtml(t);
+    else if (S.view === 'dashboard') html = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
+    else if (S.view === 'relatorios') html = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
+    else if (S.view === 'rotinas') html = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
+    else if (S.view === 'equipes') html = A.canView('equipes') ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
+    else if (S.view === 'campos') html = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
+    else html = A.settingsHtml();
+    if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (same && !full) window.scrollTo(0, sy); }
     reopenDetails(od2);
     if (fid && $('#' + fid) && ae.tagName !== 'BODY') { var n = $('#' + fid); n.focus(); try { if (ss != null) n.setSelectionRange(ss, ss); } catch (e) { } }
     var li = $('#install-btn2'); if (li) li.hidden = !S.installEvt;
@@ -826,6 +828,8 @@
       case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 90 : 100 }); render(true); break;
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
       case 'nav-mode': A.savePrefs({ navMode: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
+      case 'rep-show': S.rep.show = el.getAttribute('data-v'); render(true); break;
+      case 'fl-close': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = false; else S.fOpen = false; render(true); break;
       case 'fl-open': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = !S.repFOpen; else S.fOpen = !S.fOpen; render(true); break;
       case 'fl-tog': case 'fl-add': { var F = el.getAttribute('data-sc') === 'rep' ? S.rep.f : S.f, k = el.getAttribute('data-k'), v = el.getAttribute('data-v'), arr;
         if (k.indexOf('cf:') === 0) { F.cf = F.cf || {}; arr = F.cf[k.slice(3)] = F.cf[k.slice(3)] || []; } else arr = F[k] = F[k] || [];
@@ -1053,8 +1057,9 @@
   /* textos que não cabem passam a correr de um lado a outro (sem precisar rolar) */
   var mqT = null;
   function tblLabels() { A.$$('.table-wrap table').forEach(function (t) { if (t.getAttribute('data-lb')) return; var hs = A.$$('thead th', t).map(function (h) { return h.textContent.trim(); }); A.$$('tbody tr', t).forEach(function (r) { A.$$('td', r).forEach(function (c, i) { if (hs[i]) c.setAttribute('data-l', hs[i]); }); }); t.setAttribute('data-lb', '1'); }); }
+  var mqBusy = false;
   function mqScan() {
-    mqT = null; tblLabels(); var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mqT = null; mqBusy = true; tblLabels(); var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var sel = '.tx b, .tx span, .task .ttl, .task h3, .pill, .chip-btn, .user b, .tab, .look, .brand .nm, .bar-row b, .fg-t, .lab, .pick-i span, .modal h2, .card > h3, .setting b, .notif b, .notif span';
     A.$$(sel).forEach(function (el) {
       if (el.hasAttribute('data-mq') || el.querySelector('input,select,button,textarea')) return;
@@ -1064,7 +1069,8 @@
       var w = document.createElement('span'); w.className = 'mq-in'; while (el.firstChild) w.appendChild(el.firstChild); el.appendChild(w); el.style.overflow = 'hidden';
       var d = w.scrollWidth - el.clientWidth + 4; w.style.setProperty('--mq-d', (-d) + 'px'); w.style.setProperty('--mq-t', Math.max(4, d / 28 + 3) + 's');
     });
+    setTimeout(function () { mqBusy = false; }, 0);
   }
-  new MutationObserver(function () { if (!mqT) mqT = setTimeout(mqScan, 250); }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(function () { if (!mqBusy && !mqT) mqT = setTimeout(mqScan, 250); }).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('resize', function () { A.$$('[data-mq]').forEach(function (el) { var w = el.querySelector('.mq-in'); if (w) { while (w.firstChild) el.insertBefore(w.firstChild, w); w.remove(); } el.removeAttribute('data-mq'); }); if (!mqT) mqT = setTimeout(mqScan, 300); });
 })();

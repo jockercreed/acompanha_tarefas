@@ -6,7 +6,7 @@
   var S = A.S = {
     me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], recurring: [], ready: {}, detail: null,
     view: 'tarefas', f: { q: '', status: [], who: [], team: [], dept: [], cf: {}, period: 'month' }, dash: { period: 'week', group: 'owner' },
-    rep: { from: '', to: '', group: 'owner', f: { status: [], who: [], team: [], dept: [], cf: {} } }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
+    rep: { from: '', to: '', group: 'owner', show: 'resumo', f: { status: [], who: [], team: [], dept: [], cf: {} } }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
   };
   A.roster = function () {
     var r = S.members.map(function (m) { return { id: m.uid, name: m.name || m.email, login: true, role: m.role, dept: m.dept || '' }; })
@@ -177,7 +177,7 @@
       return '<div class="fgrp"><div class="fg-t">' + esc(g.t) + (sel.length ? ' <span class="ct">' + sel.length + '</span>' : '') + '</div><div class="fg-o">' + g.o.map(function (o) {
         return '<button type="button" class="chip-btn" data-act="fl-tog" data-sc="' + sc + '" data-k="' + esc(g.k) + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (sel.indexOf(o[0]) >= 0) + '">' + esc(o[1]) + '</button>';
       }).join('') + '</div></div>';
-    }).join('') + '<div class="row"><button type="button" class="btn sm" data-act="fl-clear" data-sc="' + sc + '">Limpar filtros</button></div></div>';
+    }).join('') + '<div class="row" style="justify-content:space-between"><button type="button" class="btn sm" data-act="fl-clear" data-sc="' + sc + '">Limpar filtros</button><button type="button" class="btn sm primary" data-act="fl-close" data-sc="' + sc + '">' + ic('x') + 'Fechar</button></div></div>';
   };
   A.fChips = function (sc, F, withStatus) {
     var out = '', G = A.fGroups(withStatus);
@@ -401,8 +401,12 @@
     h += '<div class="card" style="margin-bottom:14px"><div class="grid3"><div class="fld"><label class="lab" for="r-from">De</label><input type="date" id="r-from" value="' + S.rep.from + '"></div><div class="fld"><label class="lab" for="r-to">Até</label><input type="date" id="r-to" value="' + S.rep.to + '"></div>' +
       '<div class="fld"><label class="lab" for="r-group">Agrupar por</label><select id="r-group">' + keys.map(function (k) { return '<option value="' + esc(k[0]) + '"' + (key === k[0] ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select></div></div></div>';
     h += '<div class="row" style="margin:-4px 0 10px"><button type="button" class="btn" data-act="fl-open" data-sc="rep" aria-expanded="' + !!S.repFOpen + '">' + ic('filter') + 'Filtros' + (A.fCount(S.rep.f) ? ' <span class="ct">' + A.fCount(S.rep.f) + '</span>' : '') + '</button></div>' + (S.repFOpen ? A.fPanel('rep', S.rep.f, true) : '') + A.fChips('rep', S.rep.f, true);
+    var perfOk = A.adv() && (A.isGestor() || A.isSup()), shw = S.rep.show;
+    if (shw === 'desempenho' && !perfOk) shw = 'resumo'; if (['resumo', 'desempenho', 'detalhe'].indexOf(shw) < 0) shw = 'resumo';
+    h += '<div class="seg rep-seg" role="group" aria-label="Escolha o relatório" style="margin:0 0 14px;max-width:100%">' + [['resumo', 'Resumo'], perfOk ? ['desempenho', 'Desempenho'] : null, ['detalhe', 'Detalhe']].filter(Boolean).map(function (o) { return '<button type="button" data-act="rep-show" data-v="' + o[0] + '" aria-pressed="' + (shw === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     if (!list.length) return h + '<div class="empty"><h3>Nenhuma tarefa com esses filtros</h3><p>Ajuste as datas ou os filtros acima.</p></div>';
-    if (A.adv() && (A.isGestor() || A.isSup())) h += A.perfHtml(list, now);
+    if (shw === 'desempenho') return h + A.perfHtml(list, now);
+    if (shw === 'resumo') {
     h += '<h3 class="sec-t">Resumo por ' + esc(label.toLowerCase()) + '</h3><div class="table-wrap" style="margin-bottom:18px"><table><thead><tr><th>' + esc(label) + '</th><th>Tarefas</th><th>Concluídas</th><th>Trabalhado</th><th>Parado</th><th>Média/concluída</th><th>Fora do prazo</th><th>No prazo</th></tr></thead><tbody>';
     var T = { n: 0, done: 0, w: 0, p: 0, late: 0, ok: 0, dw: 0 };
     gk.forEach(function (k) {
@@ -410,6 +414,8 @@
       h += '<tr><td><b>' + esc(key === 'day' ? A.fmtDate(k) : k) + '</b></td><td class="num">' + g.n + '</td><td class="num">' + g.done + '</td><td class="num">' + A.fmtDur(g.w) + '</td><td class="num">' + A.fmtDur(g.p) + '</td><td class="num">' + (g.done ? A.fmtDur(g.dw / g.done) : '—') + '</td><td class="num">' + (g.late ? '<span class="pill bad">' + g.late + '</span>' : 0) + '</td><td class="num">' + g.ok + '</td></tr>';
     });
     h += '<tr class="tot"><td>Total</td><td class="num">' + T.n + '</td><td class="num">' + T.done + '</td><td class="num">' + A.fmtDur(T.w) + '</td><td class="num">' + A.fmtDur(T.p) + '</td><td class="num">' + (T.done ? A.fmtDur(T.dw / T.done) : '—') + '</td><td class="num">' + T.late + '</td><td class="num">' + T.ok + '</td></tr></tbody></table></div>';
+    return h;
+    }
     h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (A.deptsOn() ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
     list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
       var d = A.dl(t, now);

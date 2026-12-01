@@ -74,6 +74,8 @@ navegador da pessoa, sem login de verdade. Serve para testar/mostrar.
   dia do mês), com responsável, checklist e horários. A tarefa do dia é criada quando um gestor/supervisor abre o app
   (não cria retroativo de dias em que ninguém abriu).
 - **Quadro**: na aba Tarefas, alterne *Lista* / *Quadro* (colunas por situação).
+- **Relatórios por aba:** escolha *Resumo*, *Desempenho* ou *Detalhe* — só o escolhido é carregado (mais leve, sem tudo numa página). Os filtros têm botão **Fechar**.
+- **Excluir funcionário de verdade:** remove o perfil e também o login; o mesmo e-mail pode ser cadastrado de novo com nova senha gerada (rode o `atualizar-banco.sql`).
 - **Desempenho por funcionário**: em Relatórios (gestor/supervisor): concluídas, pontualidade, tempo trabalhado/parado, devolvidas.
 - **Aceite**: ao receber uma tarefa de outra pessoa, o responsável toca em Aceitar ou Recusar (com motivo). Só então inicia.
 - **Conferência**: quando um funcionário conclui, a tarefa vai para *Em conferência*; supervisor/gestor Aprova ou
