@@ -135,7 +135,22 @@ textos em **Authentication → Email Templates**.
 - **Atalhos:** `N` cria tarefa e `/` busca. Aviso de "sem internet" no topo.
 - Rode o `atualizar-banco.sql` no Supabase (pode repetir sem problema).
 
+## Notificações push (avisos no celular com o app fechado)
+
+Já vem pronto no código; falta ligar uma vez (10 minutos, grátis). Sem isso o app funciona normal, só não manda push.
+
+1. No computador, na pasta do projeto, rode `node gerar-chaves-push.js`. Ele mostra uma chave **pública** e uma **privada**.
+2. Em `supabase-config.js`, cole a chave pública em `window.PUSH_PUBLIC_KEY = '...'`.
+3. No Vercel → Settings → Environment Variables, crie: `SUPABASE_URL` (a mesma URL do projeto), `SUPABASE_SERVICE_KEY` (Supabase → Settings → API → **service_role**, nunca coloque no código), `VAPID_PUBLIC` (chave pública), `VAPID_PRIVATE` (chave privada), `VAPID_SUBJECT` (`mailto:seu@email.com`) e `CRON_SECRET` (uma senha longa inventada). Faça um novo deploy.
+4. Rode o `atualizar-banco.sql` no Supabase (cria as tabelas `push_subs` e `push_log`).
+5. **Avisos de prazo (vencendo / atrasada):** crie um agendamento grátis em cron-job.org (ou similar) a cada 1 minuto chamando `https://SEU-SITE.vercel.app/api/push?a=cron` com o cabeçalho `Authorization: Bearer SEU_CRON_SECRET`. Os avisos de tarefa nova, aprovada, devolvida, aceita/recusada e para conferir não precisam disso.
+6. Cada pessoa liga em Configurações → **Avisos no celular**. No iPhone, o app precisa estar instalado na tela de início (Compartilhar → Adicionar à Tela de Início).
+
+Segurança: só gente logada da mesma empresa consegue avisar colegas; a chave service_role e a privada ficam só no Vercel.
+
+- **Cronômetro:** em Configurações → Cronômetro das tarefas, escolha relógio (99:15:42), por extenso (4 dias 3 h 15 min 42 s) ou os dois.
+
 ## Arquivos
 
-`index.html`, `styles.css`, `core.js`, `niches.js`, `tour.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
+`api/push.js` + `api/_webpush.js` (envio de push), `gerar-chaves-push.js`, `index.html`, `styles.css`, `core.js`, `niches.js`, `tour.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
 `supabase-config.js` (suas chaves), `supabase.sql` (banco novo), `atualizar-banco.sql` (quem já instalou), `sw.js` + `manifest.webmanifest` + `icons/` (PWA).

@@ -3,7 +3,7 @@
    - Supabase (Auth + Postgres) quando SUPABASE_CONFIG está preenchido;
    - Demonstração (localStorage) quando não está — serve para testar e mostrar o sistema.
   Interface: init, onAuth, onRecovery, signIn, signUp, signOut, reset, updatePassword, loadProfile,
-             listen, save, create, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember
+             listen, save, create, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember, pushSave, pushDel, pushNotify, pushReady
 */
 (function () {
   'use strict';
@@ -152,6 +152,7 @@
         return Promise.resolve();
       },
       delAtt: function (wid, id, pass) { var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.'); delete d.attachments[id]; wr('ws_' + wid, d); return Promise.resolve(); },
+      pushSave: function () { return Promise.resolve(); }, pushDel: function () { return Promise.resolve(); }, pushNotify: function () { return Promise.resolve(); },
       removeMember: function (wid, uid, pass) {
         var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
         var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) delete us[e]; }); wr('users', us);
@@ -325,11 +326,25 @@
       getAtt: function (wid, id) { return wrap(sb.from('attachments').select('id,full_img').eq('wid', wid).eq('id', id)).then(function (r) { return r.data && r.data[0] ? r.data[0].full_img : ''; }); },
       addAtt: function (wid, a) { return wrap(sb.from('attachments').insert({ wid: wid, id: a.id, task_id: a.taskId, name: a.name, thumb: a.thumb, full_img: a.full, by_uid: a.byUid, by_name: a.byName })); },
       delAtt: function (wid, id, pass) { return wrap(sb.rpc('del_item', { coll: 'attachments', rid: id, pass: pass || '' })); },
-      removeMember: function (wid, uid, pass) { return wrap(sb.rpc('del_member', { target: uid, pass: pass || '' })).then(function () { if (active) active.refresh('members'); }); }
+      removeMember: function (wid, uid, pass) { return wrap(sb.rpc('del_member', { target: uid, pass: pass || '' })).then(function () { if (active) active.refresh('members'); }); },
+      /* Notificações push (aparelho assina; o servidor /api/push envia) */
+      pushSave: function (wid, uid, sub, tz) {
+        var j = sub.toJSON ? sub.toJSON() : sub, k = j.keys || {};
+        return wrap(sb.from('push_subs').upsert({ wid: wid, uid: uid, endpoint: j.endpoint, p256dh: k.p256dh, auth: k.auth, tz: tz }, { onConflict: 'endpoint' }));
+      },
+      pushDel: function (endpoint) { return wrap(sb.from('push_subs').delete().eq('endpoint', endpoint)); },
+      pushNotify: function (uids, title, body, url) {
+        if (!uids || !uids.length) return Promise.resolve();
+        return Promise.resolve(sb.auth.getSession()).then(function (r) {
+          var tok = r && r.data && r.data.session && r.data.session.access_token; if (!tok) return;
+          return fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ uids: uids, title: title, body: body, url: url || '#tarefas' }) });
+        }).then(function () { }, function () { });
+      }
     };
   }
 
   var impl = useSb ? supabaseImpl() : demo();
+  DB.pushReady = !!(useSb && window.PUSH_PUBLIC_KEY);
   // Erros de validação sempre chegam como promessa rejeitada (nunca estouram direto na tela)
   var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1, remove: 1, removeMember: 1, delAtt: 1, setDelPass: 1 };
   Object.keys(impl).forEach(function (k) {

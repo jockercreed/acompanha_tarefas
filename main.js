@@ -101,6 +101,43 @@
   /* ================= Dados ================= */
   function byId(id) { return S.tasks.filter(function (t) { return t.id === id; })[0]; }
   function fById(id) { return S.fields.filter(function (f) { return f.id === id; })[0]; }
+  /* Avisos push para colegas (só funciona quando o push está ativado na instalação) */
+  A.pn = pn; A.managersOf = managersOf; A.pushToggle = pushToggle; A.pushRefresh = pushRefresh;
+  function pn(uids, title, body) {
+    if (!DB.pushReady) return;
+    var seen = {}; uids = (uids || []).filter(function (u) { if (!u || u === S.me.uid || seen[u]) return false; seen[u] = 1; return true; });
+    if (uids.length) DB.pushNotify(uids, title, body, '#tarefas');
+  }
+  function managersOf(t) { return S.members.filter(function (m) { return m.role === 'gestor' || (m.role === 'supervisor' && t.deptId && m.dept === t.deptId); }).map(function (m) { return m.uid; }); }
+  function pushKey() { var k = window.PUSH_PUBLIC_KEY, b = atob((k + '='.repeat((4 - k.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function tmo(pr, ms) { return Promise.race([pr, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms); })]); }
+  function pushRefresh() {
+    var tx = $('#push-txt'), bt = $('#push-btn'); if (!tx || !bt) return;
+    if (!('PushManager' in window) || !window.Notification) { tx.textContent = 'Este navegador não suporta. No iPhone, abra o app instalado na tela de início.'; bt.hidden = true; return; }
+    if (Notification.permission === 'denied') { tx.textContent = 'Bloqueado nas permissões do navegador. Libere para ativar.'; bt.disabled = true; bt.textContent = 'Ativar'; return; }
+    tmo(navigator.serviceWorker.ready, 6000).then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
+      var on = !!sub && Notification.permission === 'granted';
+      tx.textContent = on ? 'Ligado neste aparelho: avisa de tarefas novas, aprovações e prazos, mesmo com o app fechado.' : 'Desligado. Ative para receber avisos mesmo com o app fechado.';
+      bt.textContent = on ? 'Desligar' : 'Ativar'; bt.disabled = false; bt.setAttribute('data-on', on ? '1' : '');
+    }).catch(function () { tx.textContent = 'Não foi possível verificar agora.'; });
+  }
+  function pushToggle() {
+    var bt = $('#push-btn'); if (!bt || bt.disabled) return; bt.disabled = true;
+    tmo(navigator.serviceWorker.ready, 6000).then(function (reg) {
+      if (bt.getAttribute('data-on')) {
+        return reg.pushManager.getSubscription().then(function (sub) { if (!sub) return; var ep = sub.endpoint; return sub.unsubscribe().then(function () { return DB.pushDel(ep); }); }).then(function () { toast('Avisos do celular desligados'); });
+      }
+      return Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') { toast('Permissão não concedida.', 'warn'); return; }
+        var tz = new Date().getTimezoneOffset();
+        var go = function () { return tmo(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey() }), 20000).then(function (sub) { return DB.pushSave(S.wid, S.me.uid, sub, tz); }); };
+        return reg.pushManager.getSubscription().then(function (old) {
+          if (!old) return go();
+          return DB.pushSave(S.wid, S.me.uid, old, tz).catch(function () { return old.unsubscribe().then(go); }); // aparelho já era de outra conta
+        }).then(function () { toast('Avisos do celular ligados'); });
+      });
+    }).catch(function () { toast('Não foi possível ativar os avisos agora.', 'bad'); }).then(function () { bt.disabled = false; pushRefresh(); });
+  }
   function saveTask(t) { return DB.save(S.wid, 'tasks', t).catch(fail); }
   function saveField(f) { return DB.save(S.wid, 'fields', f).catch(fail); }
 
@@ -245,6 +282,8 @@
     else html = A.settingsHtml();
     if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (same && !full) window.scrollTo(0, sy); }
     reopenDetails(od2);
+    if (S.view === 'config' && DB.pushReady) A.pushRefresh();
+    try { var sl = window.getSelection(); if (sl && sl.isCollapsed && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) sl.removeAllRanges(); } catch (e) { } // some navegadores mostram um cursor “|” solto no texto
     if (fid && $('#' + fid) && ae.tagName !== 'BODY') { var n = $('#' + fid); n.focus(); try { if (ss != null) n.setSelectionRange(ss, ss); } catch (e) { } }
     var li = $('#install-btn2'); if (li) li.hidden = !S.installEvt;
   }
@@ -471,7 +510,7 @@
       var prev = t.assignedTo; Object.assign(t, base);
       if (prev !== ownerId) { t.accept = acceptFor(prev); t.refuseReason = ''; }
       else if (t.accept === 'refused' && ownerId) { t.accept = acceptFor(''); }
-      A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t); toast('Tarefa atualizada');
+      A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t); toast('Tarefa atualizada'); if (prev !== ownerId) A.pn([ownerId], 'Tarefa atribuída a você', t.title + ' — por ' + S.me.name);
     } else {
       var batch = A.newId();
       var targets = ownerIds && ownerIds.length ? ownerIds : [ownerId], made = 0;
@@ -481,7 +520,7 @@
         var acc = oid && oid !== S.me.uid && A.rules().requireAccept ? 'pending' : '';
         var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acc, log: [], checklist: [] }, b2);
         if (targets.length > 1) nt.batchId = batch;
-        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt); made++;
+        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt); made++; A.pn([oid], 'Nova tarefa para você', nt.title + ' — de ' + S.me.name);
       });
       toast(made > 1 ? made + ' tarefas criadas (uma para cada responsável)' : 'Tarefa criada');
     }
@@ -777,6 +816,7 @@
       case 'bell': setNotif(!S.notifOpen); break;
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
+      case 'push-toggle': A.pushToggle(); break;
       case 'n-open': setNotif(false); S.f.status = []; S.f.who = []; S.f.team = []; S.f.dept = []; S.f.cf = {}; S.f.period = 'all'; S.f.q = ''; S.focus = id; if (S.view === 'tarefas') render(true); else gotoView('tarefas');
         setTimeout(function () { var c = $('#t-' + id); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); setTimeout(function () { S.focus = null; render(); }, 3500); break;
       case 'goto-settings': setNotif(false); gotoView('config'); break;
@@ -790,10 +830,10 @@
       case 'pause': if (t) pauseModal(t); break;
       case 'finish': if (t) finishModal(t); break;
       case 'reopen': if (t && A.canManage(t)) ask('Reabrir “' + t.title + '”?\nEla volta como pausada.', function () { var tt = now(); t.doneAt = null; delete t.approvedBy; t.status = 'paused'; t.segs.push({ k: 'p', s: tt, e: null, r: 'Reaberta' }); A.logT(t, 'reabriu a tarefa'); saveTask(t); }, { title: 'Reabrir tarefa', ok: 'Reabrir' }); break;
-      case 'accept': if (t) ask('Aceitar “' + t.title + '”?\nDepois disso você poderá iniciá-la.', function () { t.accept = 'accepted'; t.refuseReason = ''; A.logT(t, 'aceitou a tarefa'); saveTask(t); toast('Tarefa aceita'); }, { title: 'Aceitar tarefa', ok: 'Aceitar' }); break;
+      case 'accept': if (t) ask('Aceitar “' + t.title + '”?\nDepois disso você poderá iniciá-la.', function () { t.accept = 'accepted'; t.refuseReason = ''; A.logT(t, 'aceitou a tarefa'); saveTask(t); toast('Tarefa aceita'); A.pn([t.createdBy], S.me.name + ' aceitou a tarefa', t.title); }, { title: 'Aceitar tarefa', ok: 'Aceitar' }); break;
       case 'refuse': if (t) noteModal('refuse', t); break;
       case 'return': if (t) noteModal('return', t); break;
-      case 'approve': if (t && A.canManage(t)) ask('Aprovar “' + t.title + '”?\nEla passa para Concluída.', function () { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); }, { title: 'Aprovar tarefa', ok: 'Aprovar' }); break;
+      case 'approve': if (t && A.canManage(t)) ask('Aprovar “' + t.title + '”?\nEla passa para Concluída.', function () { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); A.pn([t.assignedTo], 'Tarefa aprovada', t.title); }, { title: 'Aprovar tarefa', ok: 'Aprovar' }); break;
       case 'detail': if (t) openDetail(t); break;
       case 'ck-del': { var dt = byId(S.detail); if (dt) { dt.checklist = (dt.checklist || []).filter(function (x) { return x.id !== el.getAttribute('data-i'); }); saveTask(dt); } break; }
       case 'cm-del': delGuard('Apagar comentário', function (pw) { return DB.remove(S.wid, 'comments', id, pw); }, { confirm: 'Apagar este comentário?' }); break;
@@ -927,8 +967,8 @@
       var rt = byId(f.getAttribute('data-id')), nx = ($('#nt-text').value || '').trim();
       if (!rt) return closeModal();
       if (!nx) { $('#nt-err').textContent = id === 'return-form' ? 'Diga o que precisa ser ajustado.' : 'Informe o motivo da recusa.'; return; }
-      if (id === 'refuse-form') { rt.accept = 'refused'; rt.refuseReason = nx; A.logT(rt, 'recusou a tarefa', nx); toast('Tarefa recusada'); }
-      else { var tr = now(); rt.status = 'paused'; rt.doneAt = null; rt.segs.push({ k: 'p', s: tr, e: null, r: 'Devolvida para ajuste', n: nx }); rt.returned = { by: S.me.name, note: nx, at: tr }; A.logT(rt, 'devolveu para ajuste', nx); toast('Tarefa devolvida'); }
+      if (id === 'refuse-form') { rt.accept = 'refused'; rt.refuseReason = nx; A.logT(rt, 'recusou a tarefa', nx); toast('Tarefa recusada'); A.pn([rt.createdBy], S.me.name + ' recusou a tarefa', rt.title); }
+      else { var tr = now(); rt.status = 'paused'; rt.doneAt = null; rt.segs.push({ k: 'p', s: tr, e: null, r: 'Devolvida para ajuste', n: nx }); rt.returned = { by: S.me.name, note: nx, at: tr }; A.logT(rt, 'devolveu para ajuste', nx); toast('Tarefa devolvida'); A.pn([rt.assignedTo], 'Tarefa devolvida para ajuste', rt.title + (nx ? ' — ' + nx : '')); }
       saveTask(rt); closeModal();
     } else if (id === 'pause-form') {
       var t = byId(f.getAttribute('data-id')); if (!t) return closeModal();
@@ -937,7 +977,7 @@
       var tt = now(); closeSeg(t, tt); var sg = { k: 'p', s: tt, e: null, r: why }; if (note) sg.n = note; t.segs.push(sg); t.status = 'paused'; A.logT(t, 'pausou', why + (note ? ' — ' + note : '')); saveTask(t); closeModal(); toast('Tarefa pausada');
     } else if (id === 'finish-form') {
       var t2 = byId(f.getAttribute('data-id')); if (!t2) return closeModal();
-      var t3 = now(), rv2 = A.needsReview(t2); closeSeg(t2, t3); t2.status = rv2 ? 'review' : 'done'; t2.doneAt = t3; t2.result = ($('#f-result').value || '').trim(); delete t2.returned; A.logT(t2, rv2 ? 'enviou para conferência' : 'concluiu a tarefa', t2.result); saveTask(t2); closeModal();
+      var t3 = now(), rv2 = A.needsReview(t2); closeSeg(t2, t3); t2.status = rv2 ? 'review' : 'done'; t2.doneAt = t3; t2.result = ($('#f-result').value || '').trim(); delete t2.returned; A.logT(t2, rv2 ? 'enviou para conferência' : 'concluiu a tarefa', t2.result); saveTask(t2); if (rv2) A.pn(A.managersOf(t2), 'Tarefa para conferir', t2.title + ' — ' + S.me.name); closeModal();
       if (rv2) { toast('Enviada para conferência'); return; }
       var d = A.dl(t2, t3); toast(d.k === 'done-late' ? 'Concluída — ' + d.label : 'Tarefa concluída 🎉', d.k === 'done-late' ? 'warn' : '');
     } else if (id === 'recovery-form') {

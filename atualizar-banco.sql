@@ -423,3 +423,26 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.invite_login(text, text) from public;
 grant execute on function public.invite_login(text, text) to anon, authenticated;
+
+-- ===== Notificações push (assinaturas dos aparelhos) =====
+create table if not exists public.push_subs (
+  id uuid primary key default gen_random_uuid(),
+  wid uuid not null references public.workspaces(id) on delete cascade,
+  uid uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique, p256dh text not null, auth text not null,
+  tz int not null default 180, created_at timestamptz not null default now()
+);
+create index if not exists push_subs_wid_uid on public.push_subs (wid, uid);
+alter table public.push_subs enable row level security;
+drop policy if exists push_own on public.push_subs;
+create policy push_own on public.push_subs for all to authenticated
+  using (uid = auth.uid()) with check (uid = auth.uid() and wid = public.current_wid());
+revoke all on public.push_subs from anon;
+grant select, insert, update, delete on public.push_subs to authenticated;
+
+-- controle para não repetir aviso de prazo (só a função do servidor usa)
+create table if not exists public.push_log (
+  wid uuid not null, key text not null, at timestamptz not null default now(), primary key (wid, key)
+);
+alter table public.push_log enable row level security;
+revoke all on public.push_log from anon, authenticated;

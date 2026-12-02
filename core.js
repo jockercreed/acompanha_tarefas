@@ -77,10 +77,19 @@
     if (m) return m + ' min';
     return s + 's';
   };
+  /* Cronômetro: formato escolhido em Configurações — relógio (99:15:42), por extenso (4 dias 3 h 15 min 42 s) ou os dois */
   A.fmtClock = function (ms) {
     ms = Math.max(0, Math.floor(ms / 1000));
-    return pad(Math.floor(ms / 3600)) + ':' + pad(Math.floor(ms % 3600 / 60)) + ':' + pad(ms % 60);
+    var clock = pad(Math.floor(ms / 3600)) + ':' + pad(Math.floor(ms % 3600 / 60)) + ':' + pad(ms % 60), f = A.prefs && A.prefs.timeFmt;
+    if (f !== 'full' && f !== 'both') return clock;
+    var d = Math.floor(ms / 86400), h = Math.floor(ms % 86400 / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60, p = [];
+    if (d) p.push(d + (d === 1 ? ' dia' : ' dias'));
+    if (d || h) p.push(h + ' h');
+    if (d || h || m) p.push(m + ' min');
+    p.push(s + ' s');
+    return p.join(' ') + (f === 'both' ? ' (' + clock + ')' : '');
   };
+  A.tlCls = function () { var f = A.prefs && A.prefs.timeFmt; return f === 'full' || f === 'both' ? ' tl' : ''; };
   A.hours = function (ms) { return Math.round(ms / 360000) / 10; };
 
   /* ---------- Tarefa: tempo e prazo ---------- */
@@ -154,7 +163,7 @@
 
   /* ---------- Preferências (por pessoa) ---------- */
   var PK = 'ft_prefs';
-  A.DEFAULT_PREFS = { theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
+  A.DEFAULT_PREFS = { timeFmt: 'clock', theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
   A.prefs = (function () { try { return Object.assign({}, A.DEFAULT_PREFS, JSON.parse(localStorage.getItem(PK) || '{}')); } catch (e) { return Object.assign({}, A.DEFAULT_PREFS); } })();
   A.savePrefs = function (patch, noSync) {
     Object.assign(A.prefs, patch);
