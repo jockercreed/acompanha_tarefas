@@ -3,7 +3,7 @@
    - Supabase (Auth + Postgres) quando SUPABASE_CONFIG está preenchido;
    - Demonstração (localStorage) quando não está — serve para testar e mostrar o sistema.
   Interface: init, onAuth, onRecovery, signIn, signUp, signOut, reset, updatePassword, loadProfile,
-             listen, save, create, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember, pushSave, pushDel, pushNotify, pushReady
+             listen, save, create, remove, saveWs, saveMember, addMember, removeInvite, setRole, removeMember, orphansInfo, orphansFix, pushSave, pushDel, pushNotify, pushReady
 */
 (function () {
   'use strict';
@@ -34,6 +34,18 @@
     function users() { return rd('users', {}); }
     function wsd(wid) { var d = rd('ws_' + wid, { ws: {}, tasks: {}, fields: {}, members: {} }); ['teams', 'people', 'departments', 'comments', 'recurring', 'attachments'].forEach(function (k) { d[k] = d[k] || {}; }); return d; }
     function put(wid, d) { wr('ws_' + wid, d); notify(wid); }
+    function orphanT(d, t) { var o = t.assignedTo; return !!o && !d.members[o] && !d.people[o]; }
+    function goneTask(d, id) { delete d.tasks[id]; Object.keys(d.comments).forEach(function (k) { if (d.comments[k].taskId === id) delete d.comments[k]; }); Object.keys(d.attachments).forEach(function (k) { if (d.attachments[k].taskId === id) delete d.attachments[k]; }); }
+    /* quando uma pessoa some: 'delete' apaga as tarefas dela; senão ficam sem responsável, marcadas "(excluído)" */
+    function goneOwner(d, oid, mode) {
+      Object.keys(d.tasks).forEach(function (k) {
+        var t = d.tasks[k]; if (t.assignedTo !== oid) return;
+        if (mode === 'delete') goneTask(d, k);
+        else { delete t.assignedTo; var n = t.assignedName || ''; t.assignedName = !n ? 'Ex-funcionário' : /\(excluído\)$/.test(n) ? n : n + ' (excluído)'; }
+      });
+      Object.keys(d.teams).forEach(function (k) { var m = d.teams[k].memberIds; if (m) d.teams[k].memberIds = m.filter(function (x) { return x !== oid; }); });
+      Object.keys(d.recurring).forEach(function (k) { if (d.recurring[k].assignedTo === oid) delete d.recurring[k].assignedTo; });
+    }
     function push(s) {
       var d = wsd(s.wid);
       s.cb.ws(d.ws);
@@ -104,9 +116,26 @@
       },
       save: function (wid, coll, obj) { var d = wsd(wid); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(); },
       create: function (wid, coll, obj) { var d = wsd(wid); if (d[coll][obj.id]) return Promise.resolve(false); d[coll][obj.id] = clean(obj); put(wid, d); return Promise.resolve(true); },
-      remove: function (wid, coll, id, pass) {
+      remove: function (wid, coll, id, pass, mode) {
         var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
-        delete d[coll][id]; put(wid, d); return Promise.resolve();
+        delete d[coll][id];
+        if (coll === 'people') goneOwner(d, id, mode);
+        if (coll === 'tasks') goneTask(d, id);
+        put(wid, d); return Promise.resolve();
+      },
+      orphansInfo: function (wid) {
+        var d = wsd(wid), n = 0, names = {}; Object.keys(d.tasks).forEach(function (k) { if (orphanT(d, d.tasks[k])) { n++; names[d.tasks[k].assignedName || '(sem nome)'] = 1; } });
+        var cm = Object.keys(d.comments).filter(function (k) { return !d.tasks[d.comments[k].taskId]; }).length;
+        var ph = Object.keys(d.attachments).filter(function (k) { return !d.tasks[d.attachments[k].taskId]; }).length;
+        return Promise.resolve({ allowed: true, tasks: n, names: Object.keys(names), comments: cm, photos: ph, teamRefs: 0 });
+      },
+      orphansFix: function (wid, mode, pass) {
+        var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
+        var ids = {}, n = 0; Object.keys(d.tasks).forEach(function (k) { if (orphanT(d, d.tasks[k])) ids[d.tasks[k].assignedTo] = 1; });
+        Object.keys(ids).forEach(function (o) { Object.keys(d.tasks).forEach(function (k) { if (d.tasks[k].assignedTo === o) n++; }); goneOwner(d, o, mode); });
+        Object.keys(d.comments).forEach(function (k) { if (!d.tasks[d.comments[k].taskId]) delete d.comments[k]; });
+        Object.keys(d.attachments).forEach(function (k) { if (!d.tasks[d.attachments[k].taskId]) delete d.attachments[k]; });
+        put(wid, d); return Promise.resolve({ tasks: n });
       },
       delInfo: function (wid) {
         var d = wsd(wid), me = curUser(), v = me && (me.role === 'gestor' || (d.delViewers || []).indexOf(me.uid) >= 0);
@@ -143,7 +172,7 @@
       listAtt: function (wid, taskId) {
         var d = wsd(wid), a = d.attachments;
         return Promise.resolve(Object.keys(a).map(function (k) { return a[k]; }).filter(function (x) { return x.taskId === taskId; })
-          .map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.byUid, byName: x.byName, at: x.at }; }));
+          .map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.byUid, byName: x.byName, at: x.at, mime: x.mime || '', size: x.size || 0 }; }));
       },
       getAtt: function (wid, id) { var x = wsd(wid).attachments[id]; return Promise.resolve(x ? x.full : ''); },
       addAtt: function (wid, a) {
@@ -153,10 +182,10 @@
       },
       delAtt: function (wid, id, pass) { var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.'); delete d.attachments[id]; wr('ws_' + wid, d); return Promise.resolve(); },
       pushSave: function () { return Promise.resolve(); }, pushDel: function () { return Promise.resolve(); }, pushNotify: function () { return Promise.resolve(); },
-      removeMember: function (wid, uid, pass) {
+      removeMember: function (wid, uid, pass, mode) {
         var d = wsd(wid); if (d.delPass && d.delPass !== (pass || '')) fail('Senha de exclusão incorreta.');
         var us = users(); Object.keys(us).forEach(function (e) { if (us[e].uid === uid) delete us[e]; }); wr('users', us);
-        delete d.members[uid]; put(wid, d); return Promise.resolve();
+        delete d.members[uid]; goneOwner(d, uid, mode); put(wid, d); return Promise.resolve();
       }
     };
   }
@@ -289,7 +318,7 @@
           if (active) active.refresh(coll); return true;
         }).catch(function (e) { if (e && (e.code === '23505' || /duplicate/i.test(e.message || ''))) return false; var err = new Error(ptMsg(e)); err.pt = true; throw err; });
       },
-      remove: function (wid, coll, id, pass) { return wrap(sb.rpc('del_item', { coll: coll, rid: id, pass: pass || '' })).then(function () { if (active && COLL[coll]) active.refresh(coll); }); },
+      remove: function (wid, coll, id, pass, mode) { return wrap(sb.rpc('del_item', { coll: coll, rid: id, pass: pass || '', mode: mode === 'delete' ? 'delete' : 'keep' })).then(function () { if (active && COLL[coll]) active.refresh(coll); }); },
       delInfo: function () { return wrap(sb.rpc('del_info')).then(function (r) { return r.data || { has: false, canView: false }; }); },
       setDelPass: function (wid, pass, viewers) { return wrap(sb.rpc('set_del_pass', { new_pass: pass || '', new_viewers: (viewers || []).join(',') })).then(function () { if (active) active.refresh('ws'); }); },
       checkDel: function (pass) { return wrap(sb.rpc('del_pass_ok', { p: pass || '' })).then(function (r) { return r.data === true; }); },
@@ -319,14 +348,16 @@
       },
       /* fotos das tarefas: carregadas só quando a tarefa é aberta (miniatura) e a imagem inteira só ao tocar */
       listAtt: function (wid, taskId) {
-        return wrap(sb.from('attachments').select('id,name,thumb,by_uid,by_name,created_at').eq('wid', wid).eq('task_id', taskId)).then(function (r) {
-          return (r.data || []).map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.by_uid, byName: x.by_name, at: Date.parse(x.created_at) || 0 }; });
+        return wrap(sb.from('attachments').select('id,name,thumb,by_uid,by_name,created_at,mime,size').eq('wid', wid).eq('task_id', taskId)).then(function (r) {
+          return (r.data || []).map(function (x) { return { id: x.id, name: x.name, thumb: x.thumb, by: x.by_uid, byName: x.by_name, at: Date.parse(x.created_at) || 0, mime: x.mime || '', size: x.size || 0 }; });
         });
       },
       getAtt: function (wid, id) { return wrap(sb.from('attachments').select('id,full_img').eq('wid', wid).eq('id', id)).then(function (r) { return r.data && r.data[0] ? r.data[0].full_img : ''; }); },
-      addAtt: function (wid, a) { return wrap(sb.from('attachments').insert({ wid: wid, id: a.id, task_id: a.taskId, name: a.name, thumb: a.thumb, full_img: a.full, by_uid: a.byUid, by_name: a.byName })); },
+      addAtt: function (wid, a) { return wrap(sb.from('attachments').insert({ wid: wid, id: a.id, task_id: a.taskId, name: a.name, thumb: a.thumb, full_img: a.full, by_uid: a.byUid, by_name: a.byName, mime: a.mime || '', size: a.size || 0 })); },
       delAtt: function (wid, id, pass) { return wrap(sb.rpc('del_item', { coll: 'attachments', rid: id, pass: pass || '' })); },
-      removeMember: function (wid, uid, pass) { return wrap(sb.rpc('del_member', { target: uid, pass: pass || '' })).then(function () { if (active) active.refresh('members'); }); },
+      removeMember: function (wid, uid, pass, mode) { return wrap(sb.rpc('del_member', { target: uid, pass: pass || '', mode: mode === 'delete' ? 'delete' : 'keep' })).then(function () { if (active) { active.refresh('members'); active.refresh('tasks'); active.refresh('teams'); } }); },
+      orphansInfo: function () { return wrap(sb.rpc('orphans_info', {})).then(function (r) { return r.data || { allowed: false }; }); },
+      orphansFix: function (wid, mode, pass) { return wrap(sb.rpc('orphans_fix', { mode: mode === 'delete' ? 'delete' : 'keep', pass: pass || '' })).then(function (r) { if (active) { active.refresh('tasks'); active.refresh('teams'); active.refresh('comments'); } return (r && r.data) || {}; }); },
       /* Notificações push (aparelho assina; o servidor /api/push envia) */
       pushSave: function (wid, uid, sub, tz) {
         var j = sub.toJSON ? sub.toJSON() : sub, k = j.keys || {};
@@ -346,7 +377,7 @@
   var impl = useSb ? supabaseImpl() : demo();
   DB.pushReady = !!(useSb && window.PUSH_PUBLIC_KEY);
   // Erros de validação sempre chegam como promessa rejeitada (nunca estouram direto na tela)
-  var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1, remove: 1, removeMember: 1, delAtt: 1, setDelPass: 1 };
+  var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1, remove: 1, removeMember: 1, orphansInfo: 1, orphansFix: 1, delAtt: 1, setDelPass: 1 };
   Object.keys(impl).forEach(function (k) {
     DB[k] = SAFE[k] ? function () { try { return Promise.resolve(impl[k].apply(impl, arguments)); } catch (e) { return Promise.reject(e); } } : impl[k].bind(impl);
   });

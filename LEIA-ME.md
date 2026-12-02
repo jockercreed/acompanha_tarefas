@@ -154,3 +154,12 @@ Segurança: só gente logada da mesma empresa consegue avisar colegas; a chave s
 
 `api/push.js` + `api/_webpush.js` (envio de push), `gerar-chaves-push.js`, `index.html`, `styles.css`, `core.js`, `niches.js`, `tour.js`, `views.js`, `main.js`, `db.js` (acesso ao banco), `xlsx-lite.js` (Excel),
 `supabase-config.js` (suas chaves), `supabase.sql` (banco novo), `atualizar-banco.sql` (quem já instalou), `sw.js` + `manifest.webmanifest` + `icons/` (PWA).
+
+## Novidades desta versão
+- **Atualize o banco**: rode `atualizar-banco.sql` no SQL Editor do Supabase (pode rodar mais de uma vez).
+- **Manutenção dos dados** (Configurações): varre e limpa tarefas/vínculos órfãos de usuários excluídos. Ao excluir alguém você escolhe manter ou apagar as tarefas dele.
+- **Relatórios**: cada linha do Detalhe tem botão de excluir, mesmo se o usuário não existe mais.
+- **Anexos de qualquer tipo** (PDF, Excel, Word, PowerPoint, CSV, TXT, ZIP…; até 5 MB, 12 por tarefa), visíveis a quem recebe e a quem criou, com download.
+- **Nova tarefa em abas**: Geral / Checklist / Anexos — checklist e arquivos já vão na criação.
+- **Cronômetro**: em Configurações escolha relógio, dias/horas ou ambos (ex.: 30 dias 7 h 40 min 10 s). Aparece aviso ao salvar.
+- **Tela de login**: cores fixas; no desktop mostra uma demonstração animada. Para usar um vídeo real, troque o painel `.sc` por uma tag `<video>`.

@@ -67,7 +67,14 @@
     var up = S.authMode === 'up', reset = S.authMode === 'reset', demo = DB.mode === 'demo';
     var h = '<section class="auth-hero"><div class="brand"><span class="logo">' + ic('tasks') + '</span><span class="nm">' + esc(A.appName) + '</span></div>' +
       '<h1>O que está sendo feito, como e por quê.</h1><p>Acompanhe cada tarefa do dia, com responsável, prazo, pausas e tempo real — e receba o resumo em relatórios prontos.</p>' +
-      '<ul><li>' + ic('check') + 'Avisos de tarefas fora do prazo</li><li>' + ic('check') + 'Campos personalizados do seu jeito</li><li>' + ic('check') + 'Exporta para Excel quando quiser</li></ul></section>' +
+      '<ul><li>' + ic('check') + 'Avisos de tarefas fora do prazo</li><li>' + ic('check') + 'Campos personalizados do seu jeito</li><li>' + ic('check') + 'Exporta para Excel quando quiser</li></ul>' +
+      /* demonstração animada (desktop): só visual, sem dados reais */
+      '<div class="sc" aria-hidden="true"><div class="sc-win"><div class="sc-bar"><i></i><i></i><i></i><span>' + esc(A.appName) + '</span></div><div class="sc-body">' +
+      '<div class="sc-card c1"><b>Instalação de fibra · Rua das Flores</b><div class="sc-meta"><span class="sc-chip run">Em andamento</span><span class="sc-t" id="sc-t1">00:12:41</span></div><div class="sc-prog"><u></u></div></div>' +
+      '<div class="sc-card c2"><b>Troca de roteador · Marina</b><div class="sc-meta"><span class="sc-chip pause">Pausada · aguardando cliente</span><span class="sc-t">00:48:05</span></div></div>' +
+      '<div class="sc-card c3"><b>Vistoria técnica · Carlos</b><div class="sc-meta"><span class="sc-chip ok">Concluída no prazo ✓</span><span class="sc-t">01:30:00</span></div></div>' +
+      '<div class="sc-chart"><span style="--h:40%"></span><span style="--h:65%"></span><span style="--h:50%"></span><span style="--h:85%"></span><span style="--h:70%"></span></div>' +
+      '</div></div><div class="sc-cap"><span>Crie tarefas em segundos</span><span>Acompanhe tempo e pausas</span><span>Equipe e prazos sob controle</span><span>Relatórios prontos para exportar</span></div></div></section>' +
       '<section class="auth-form"><form class="auth-card" id="auth-form" novalidate>';
     if (up && !S.authType) {
       var ct = function (t, ico, ttl, d) { return '<button type="button" class="type-card" data-act="auth-type" data-t="' + t + '"><span class="tc-i">' + ic(ico) + '</span><span class="tc-t"><b>' + ttl + '</b><small>' + d + '</small></span></button>'; };
@@ -283,19 +290,25 @@
     return '<ul class="log">' + L.map(function (x) { return '<li><span class="num muted">' + esc(A.fmtDT(x.at)) + '</span><span><b>' + esc(x.n || '—') + '</b> ' + esc(x.a) + (x.d ? ' <em>' + esc(x.d) + '</em>' : '') + '</span></li>'; }).join('') + '</ul>';
   };
   A.attGridHtml = function (t, list) {
-    if (!list.length) return '<p class="sub">Nenhuma foto.</p>';
-    return '<div class="att-grid">' + list.map(function (a) {
+    var photos = list.filter(function (a) { return !a.mime; }), files = list.filter(function (a) { return !!a.mime; });
+    if (!list.length) return '<p class="sub">Nenhum anexo.</p>';
+    var fl = files.length ? '<ul class="files">' + files.map(function (a) {
+      return '<li><span class="fi">' + esc((A.fileExt(a.name) || 'arq').slice(0, 4).toUpperCase()) + '</span><span class="fn"><b>' + esc(a.name) + '</b><small>' + A.fmtSize(a.size || 0) + (a.byName ? ' · ' + esc(a.byName) : '') + '</small></span>' +
+        '<button type="button" class="btn sm" data-act="att-dl" data-id="' + esc(a.id) + '">Baixar</button>' +
+        (a.by === S.me.uid || A.canManage(t) ? '<button type="button" class="icon-btn" data-act="att-del" data-id="' + esc(a.id) + '" aria-label="Apagar arquivo">' + ic('trash') + '</button>' : '') + '</li>';
+    }).join('') + '</ul>' : '';
+    return fl + (photos.length ? '<div class="att-grid">' + photos.map(function (a) {
       return '<div class="att"><button type="button" class="th" data-act="att-open" data-id="' + esc(a.id) + '" aria-label="Abrir foto ' + esc(a.name) + '"><img src="' + esc(A.safeImg(a.thumb)) + '" alt="' + esc(a.name) + '"></button>' +
         (a.by === S.me.uid || A.canManage(t) ? '<button type="button" class="x" data-act="att-del" data-id="' + esc(a.id) + '" aria-label="Apagar foto">' + ic('x') + '</button>' : '') + '</div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' : '');
   };
   A.detailHtml = function (t) {
     var can = A.canEdit(t);
     var h = '<div class="d-top"><h2>' + esc(t.title) + '</h2><p class="sub">' + esc(A.STATUS[t.status]) + ' · ' + esc(t.assignedName || 'Sem responsável') + (t.teamName ? ' · ' + esc(t.teamName) : '') + (t.deptName ? ' · ' + esc(t.deptName) : '') + '</p></div>';
     h += '<section class="d-sec"><h4>' + ic('checklist') + 'Checklist</h4><div id="d-check-list">' + A.checkListHtml(t) + '</div>' +
       (can ? '<form class="add-opt" data-form="ck-add" data-id="' + esc(t.id) + '"><input type="text" maxlength="120" placeholder="Novo item… ex.: Testar o sinal" aria-label="Novo item do checklist"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' : '') + '</section>';
-    h += '<section class="d-sec"><h4>' + ic('camera') + 'Fotos</h4><div id="d-att-grid"><p class="sub">Carregando…</p></div>' +
-      '<div class="row" style="margin-top:8px"><label class="btn sm" for="att-file" style="cursor:pointer">' + ic('camera') + 'Adicionar foto</label><input type="file" id="att-file" accept="image/*" multiple class="sr" data-id="' + esc(t.id) + '"><span class="sub">Até 8 fotos por tarefa (reduzidas automaticamente).</span></div></section>';
+    h += '<section class="d-sec"><h4>' + ic('camera') + 'Anexos (fotos e arquivos)</h4><div id="d-att-grid"><p class="sub">Carregando…</p></div>' +
+      '<div class="row" style="margin-top:8px"><label class="btn sm" for="att-file" style="cursor:pointer">' + ic('camera') + 'Adicionar foto</label><input type="file" id="att-file" accept="image/*" multiple class="sr" data-id="' + esc(t.id) + '"><label class="btn sm" for="att-doc" style="cursor:pointer">' + ic('plus') + 'Anexar arquivo</label><input type="file" id="att-doc" accept=".pdf,.xls,.xlsx,.xlsm,.csv,.doc,.docx,.ppt,.pptx,.txt,.rtf,.odt,.ods,.zip" multiple class="sr" data-id="' + esc(t.id) + '"><span class="sub">Fotos (até 8) e arquivos PDF, Excel, Word… (até 5 MB cada). Quem vê a tarefa vê os anexos.</span></div></section>';
     h += '<section class="d-sec"><h4>' + ic('chat') + 'Comentários</h4><div id="d-com-list">' + A.comListHtml(t) + '</div>' +
       '<form class="cm-form" data-form="cm-add" data-id="' + esc(t.id) + '"><textarea rows="2" maxlength="500" placeholder="Escreva um comentário…" aria-label="Novo comentário"></textarea><button class="btn primary sm" type="submit">Enviar</button></form></section>';
     h += '<section class="d-sec"><h4>' + ic('history') + 'Histórico de alterações</h4><div id="d-log-list">' + A.logListHtml(t) + '</div></section>';
@@ -416,11 +429,11 @@
     h += '<tr class="tot"><td>Total</td><td class="num">' + T.n + '</td><td class="num">' + T.done + '</td><td class="num">' + A.fmtDur(T.w) + '</td><td class="num">' + A.fmtDur(T.p) + '</td><td class="num">' + (T.done ? A.fmtDur(T.dw / T.done) : '—') + '</td><td class="num">' + T.late + '</td><td class="num">' + T.ok + '</td></tr></tbody></table></div>';
     return h;
     }
-    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (A.deptsOn() ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th></tr></thead><tbody>';
+    h += '<h3 class="sec-t">Detalhe das tarefas</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Tarefa</th><th>Responsável</th><th>Equipe</th>' + (A.deptsOn() ? '<th>Departamento</th>' : '') + S.fields.map(function (f) { return '<th>' + esc(f.name) + '</th>'; }).join('') + '<th>Previsto</th><th>Trabalhado</th><th>Parado</th><th>Pausas</th><th>Prazo</th><th></th></tr></thead><tbody>';
     list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
       var d = A.dl(t, now);
       h += '<tr><td class="num">' + A.fmtDate(t.date) + '</td><td class="wrap"><b>' + esc(t.title) + '</b></td><td>' + esc(t.assignedName || '—') + '</td><td>' + esc(t.teamName || '—') + '</td>' + (A.deptsOn() ? '<td>' + esc(t.deptName || '—') + '</td>' : '') + '' + S.fields.map(function (f) { return '<td>' + esc(A.cfVal(t, f) || '—') + '</td>'; }).join('') +
-        '<td class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td></tr>';
+        '<td class="num">' + esc(t.pStart || '—') + '–' + esc(A.endLabel(t)) + '</td><td class="num">' + A.fmtDur(A.worked(t, now)) + '</td><td class="num">' + A.fmtDur(A.paused(t, now)) + '</td><td class="num">' + A.pauseCount(t) + '</td><td><span class="pill ' + d.cls + '">' + esc(d.label) + '</span></td><td class="act">' + (A.canDelete(t) ? '<button type="button" class="icon-btn" data-act="rep-del" data-id="' + esc(t.id) + '" title="Excluir tarefa" aria-label="Excluir tarefa">' + ic('trash') + '</button>' : '') + '</td></tr>';
     });
     return h + '</tbody></table></div>';
   };
@@ -581,12 +594,13 @@
       sw('compact', 'Modo compacto', 'Menos espaço entre os itens — cabe mais na tela') +
       '<div class="setting"><div class="tx"><b>Barra de navegação</b><span>Acompanha: fica sempre visível. Estática: rola junto com a página.</span></div><div class="seg">' + [['follow', 'Acompanha'], ['static', 'Estática']].map(function (o) { return '<button type="button" data-act="nav-mode" data-v="' + o[0] + '" aria-pressed="' + ((p.navMode || 'follow') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div></section>';
     h += A.lookHtml();
+    if (g) h += '<section class="card"><h3>Manutenção dos dados</h3><div class="setting"><div class="tx"><b>Verificar e limpar dados soltos</b><span>Acha tarefas de usuários que já foram excluídos, comentários/fotos sem tarefa e vínculos quebrados.</span></div><button type="button" class="btn sm" data-act="orph-check">Verificar</button></div><div id="orph-out" class="note" style="margin-top:8px"></div></section>';
     h += '<section class="card"><h3>Segurança</h3><div class="setting"><div class="tx"><b>Sair sozinho por inatividade</b><span>Encerra a sessão neste aparelho se ninguém mexer. Protege quem esquece o sistema aberto.</span></div><div class="ctl"><select data-pref="idleMin" aria-label="Sair por inatividade">' + [[0, 'Nunca'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas']].map(function (o) { return '<option value="' + o[0] + '"' + ((+p.idleMin || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div><p class="sub" style="margin-top:8px">Proteções ativas: senhas com no mínimo 8 caracteres, bloqueio temporário após várias tentativas de login, dados validados no banco e política de segurança do navegador (CSP).</p></section>';
     h += '<section class="card"><h3>Notificações</h3><div class="setting"><div class="tx"><b>Avisar antes do prazo</b><span>Tarefa aparece como “vencendo” neste tempo</span></div><select data-pref="warnMin" style="width:auto">' + [5, 10, 15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (p.warnMin === m ? ' selected' : '') + '>' + (m >= 60 ? m / 60 + ' h' : m + ' min') + '</option>'; }).join('') + '</select></div>' +
       '<div class="setting"><div class="tx"><b>Avisos do navegador</b><span id="perm-txt">' + A.permText() + '</span></div><button class="btn sm" data-act="n-perm">' + (p.browserNotify ? 'Desligar' : 'Ativar') + '</button></div>' +
       (DB.pushReady ? '<div class="setting"><div class="tx"><b>Avisos no celular (com o app fechado)</b><span id="push-txt">Verificando…</span></div><button class="btn sm" id="push-btn" data-act="push-toggle" disabled>…</button></div>' : '<div class="setting"><div class="tx"><b>Avisos no celular (com o app fechado)</b><span>Indisponível nesta instalação. O administrador do sistema precisa ativar o push (veja o LEIA-ME).</span></div></div>') +
       sw('sound', 'Som ao receber aviso', 'Um “bip” curto quando algo atrasar ou estiver vencendo') + '</section>';
-    h += '<section class="card"><h3>Cronômetro das tarefas</h3><div class="setting"><div class="tx"><b>Como mostrar o tempo trabalhado</b><span>Escolha o formato do contador que fica rodando.</span></div><select data-pref="timeFmt" style="width:auto" aria-label="Formato do cronômetro">' + [['clock', 'Relógio — 99:15:42'], ['full', 'Por extenso — 4 dias 3 h 15 min 42 s'], ['both', 'Os dois']].map(function (o) { return '<option value="' + o[0] + '"' + ((p.timeFmt || 'clock') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></section>' +
+    h += '<section class="card"><h3>Cronômetro das tarefas</h3><div class="setting"><div class="tx"><b>Como mostrar o tempo</b><span>Vale para o contador, o tempo previsto e os totais. Salva sozinho ao escolher. Exemplo: <b>' + A.fmtDur(((2 * 24 + 1) * 3600 + 30 * 60) * 1000) + '</b></span></div><select data-pref="timeFmt" style="width:auto" aria-label="Formato do cronômetro">' + [['clock', 'Relógio — 99:15:42'], ['full', 'Por extenso — 4 dias 3 h 15 min 42 s'], ['both', 'Os dois']].map(function (o) { return '<option value="' + o[0] + '"' + ((p.timeFmt || 'clock') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></section>' +
     '<section class="card"><h3>Deixar mais limpo</h3>' + sw('showWhy', 'Mostrar “Por quê” nos cartões', 'O objetivo da tarefa') + sw('showHow', 'Mostrar “Como” nos cartões', 'O método ou passos') + sw('showHist', 'Mostrar histórico de tempo', 'Pausas e trechos trabalhados') + sw('hideDone', 'Esconder concluídas na lista', 'Elas continuam nos relatórios') + sw('confirm', 'Pedir confirmação nas ações', 'Mostra um aviso antes de salvar, iniciar, aprovar, mudar perfis ou regras. Exclusões sempre pedem confirmação') +
       '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
     if (g) {

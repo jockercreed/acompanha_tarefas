@@ -336,12 +336,14 @@ begin
 end $$;
 
 -- Funções de exclusão (rodam com as permissões de quem chamou, então as regras de acesso continuam valendo)
-create or replace function public.del_item(coll text, rid text, pass text) returns void
+drop function if exists public.del_item(text, text, text);
+create or replace function public.del_item(coll text, rid text, pass text, mode text default 'keep') returns void
 language plpgsql set search_path = public as $$
 declare n int;
 begin
   if coll not in ('tasks', 'fields', 'teams', 'people', 'departments', 'recurring', 'comments', 'attachments') then raise exception 'Tabela inválida.'; end if;
   if not public.del_pass_ok(pass) then raise exception 'Senha de exclusão incorreta.'; end if;
+  perform set_config('app.orphan_mode', case when mode = 'delete' then 'delete' else 'keep' end, true);
   perform set_config('app.del_ok', 'on', true);
   execute format('delete from public.%I where wid = public.current_wid() and id = $1', coll) using rid;
   get diagnostics n = row_count;
@@ -349,7 +351,8 @@ begin
   if n = 0 then raise exception 'Não foi possível excluir (sem permissão ou o item já não existe).'; end if;
 end $$;
 
-create or replace function public.del_member(target uuid, pass text) returns void
+drop function if exists public.del_member(uuid, text);
+create or replace function public.del_member(target uuid, pass text, mode text default 'keep') returns void
 language plpgsql security definer set search_path = public, auth as $$
 declare n int; me uuid := auth.uid(); w uuid := public.current_wid(); tr text; td text;
 begin
@@ -361,6 +364,7 @@ begin
   if not (public.is_gestor() or (public.is_supervisor() and public.my_dept() is not null and td = public.my_dept() and tr = 'tecnico')) then
     raise exception 'Não foi possível remover (sem permissão).';
   end if;
+  perform set_config('app.orphan_mode', case when mode = 'delete' then 'delete' else 'keep' end, true);
   perform set_config('app.del_ok', 'on', true);
   delete from public.profiles where id = target and wid = w;
   get diagnostics n = row_count;
@@ -446,3 +450,100 @@ create table if not exists public.push_log (
 );
 alter table public.push_log enable row level security;
 revoke all on public.push_log from anon, authenticated;
+
+-- ===== Integridade: ninguém fica "fantasma" nos dados =====
+-- Quando um usuário/pessoa some, o que fazer com as tarefas dele:
+--   'keep'   → tarefas ficam sem responsável, com o nome marcado "(excluído)"
+--   'delete' → tarefas (e seus comentários/fotos) também são apagadas
+create or replace function public.owner_gone(w uuid, oid text) returns void
+language plpgsql security definer set search_path = public as $$
+declare mode text := coalesce(nullif(current_setting('app.orphan_mode', true), ''), 'keep'); prev text := coalesce(current_setting('app.del_ok', true), '');
+begin
+  perform set_config('app.del_ok', 'on', true);
+  if mode = 'delete' then
+    delete from public.tasks where wid = w and data ->> 'assignedTo' = oid;
+  else
+    update public.tasks set data = (data - 'assignedTo') || jsonb_build_object('assignedName',
+        case when coalesce(data ->> 'assignedName', '') = '' then 'Ex-funcionário'
+             when data ->> 'assignedName' like '%(excluído)' then data ->> 'assignedName'
+             else (data ->> 'assignedName') || ' (excluído)' end)
+     where wid = w and data ->> 'assignedTo' = oid;
+  end if;
+  update public.teams set data = jsonb_set(data, '{memberIds}', coalesce((select jsonb_agg(x) from jsonb_array_elements(data -> 'memberIds') x where x #>> '{}' <> oid), '[]'::jsonb))
+   where wid = w and jsonb_typeof(data -> 'memberIds') = 'array' and (data -> 'memberIds') ? oid;
+  update public.recurring set data = data - 'assignedTo' where wid = w and data ->> 'assignedTo' = oid;
+  perform set_config('app.del_ok', prev, true);
+end $$;
+
+create or replace function public.trg_owner_gone() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin perform public.owner_gone(old.wid, old.id::text); return old; end $$;
+drop trigger if exists owner_gone_profiles on public.profiles;
+create trigger owner_gone_profiles after delete on public.profiles for each row execute function public.trg_owner_gone();
+drop trigger if exists owner_gone_people on public.people;
+create trigger owner_gone_people after delete on public.people for each row execute function public.trg_owner_gone();
+
+-- Apagou a tarefa → apaga junto comentários e fotos dela (nada fica solto)
+create or replace function public.trg_task_gone() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare prev text := coalesce(current_setting('app.del_ok', true), '');
+begin
+  perform set_config('app.del_ok', 'on', true);
+  delete from public.comments where wid = old.wid and task_id = old.id;
+  delete from public.attachments where wid = old.wid and task_id = old.id;
+  perform set_config('app.del_ok', prev, true);
+  return old;
+end $$;
+drop trigger if exists task_gone on public.tasks;
+create trigger task_gone after delete on public.tasks for each row execute function public.trg_task_gone();
+
+-- Tarefas cujo responsável não existe mais (sobras de exclusões antigas)
+create or replace function public.orphan_tasks(w uuid) returns setof text
+language sql stable security definer set search_path = public as $$
+  select t.id from public.tasks t
+   where t.wid = w and coalesce(t.data ->> 'assignedTo', '') <> ''
+     and not exists (select 1 from public.profiles p where p.wid = w and p.id::text = t.data ->> 'assignedTo')
+     and not exists (select 1 from public.people pe where pe.wid = w and pe.id = t.data ->> 'assignedTo')
+$$;
+
+create or replace function public.orphans_info() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare w uuid := public.current_wid();
+begin
+  if not public.is_gestor() then return jsonb_build_object('allowed', false); end if;
+  return jsonb_build_object('allowed', true,
+    'tasks', (select count(*) from public.orphan_tasks(w)),
+    'names', coalesce((select jsonb_agg(distinct coalesce(nullif(t.data ->> 'assignedName', ''), '(sem nome)')) from public.tasks t where t.wid = w and t.id in (select public.orphan_tasks(w))), '[]'::jsonb),
+    'comments', (select count(*) from public.comments c where c.wid = w and not exists (select 1 from public.tasks t where t.wid = w and t.id = c.task_id)),
+    'photos', (select count(*) from public.attachments a where a.wid = w and not exists (select 1 from public.tasks t where t.wid = w and t.id = a.task_id)),
+    'teamRefs', (select count(*) from public.teams tm, jsonb_array_elements_text(case when jsonb_typeof(tm.data -> 'memberIds') = 'array' then tm.data -> 'memberIds' else '[]'::jsonb end) m
+                 where tm.wid = w and not exists (select 1 from public.profiles p where p.wid = w and p.id::text = m) and not exists (select 1 from public.people pe where pe.wid = w and pe.id = m)));
+end $$;
+
+create or replace function public.orphans_fix(mode text, pass text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare w uuid := public.current_wid(); n int := 0; r record; c int; ph int;
+begin
+  if not public.is_gestor() then raise exception 'Só o gestor pode fazer a limpeza.'; end if;
+  if not public.del_pass_ok(pass) then raise exception 'Senha de exclusão incorreta.'; end if;
+  perform set_config('app.del_ok', 'on', true);
+  perform set_config('app.orphan_mode', case when mode = 'delete' then 'delete' else 'keep' end, true);
+  for r in select distinct t.data ->> 'assignedTo' as oid from public.tasks t where t.wid = w and t.id in (select public.orphan_tasks(w)) loop
+    select count(*) into c from public.tasks where wid = w and data ->> 'assignedTo' = r.oid; n := n + c;
+    perform public.owner_gone(w, r.oid);
+  end loop;
+  -- ids de membros que já não existem dentro das equipes
+  for r in select distinct m as oid from public.teams tm, jsonb_array_elements_text(case when jsonb_typeof(tm.data -> 'memberIds') = 'array' then tm.data -> 'memberIds' else '[]'::jsonb end) m
+            where tm.wid = w and not exists (select 1 from public.profiles p where p.wid = w and p.id::text = m) and not exists (select 1 from public.people pe where pe.wid = w and pe.id = m) loop
+    update public.teams set data = jsonb_set(data, '{memberIds}', coalesce((select jsonb_agg(x) from jsonb_array_elements(data -> 'memberIds') x where x #>> '{}' <> r.oid), '[]'::jsonb))
+     where wid = w and jsonb_typeof(data -> 'memberIds') = 'array' and (data -> 'memberIds') ? r.oid;
+  end loop;
+  delete from public.comments cm where cm.wid = w and not exists (select 1 from public.tasks t where t.wid = w and t.id = cm.task_id);
+  delete from public.attachments a where a.wid = w and not exists (select 1 from public.tasks t where t.wid = w and t.id = a.task_id);
+  perform set_config('app.del_ok', 'off', true);
+  return jsonb_build_object('tasks', n);
+end $$;
+
+-- ===== Anexos de qualquer tipo (PDF, Excel, Word...) além de fotos =====
+alter table public.attachments add column if not exists mime text not null default '';
+alter table public.attachments add column if not exists size int not null default 0;

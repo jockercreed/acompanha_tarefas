@@ -51,6 +51,19 @@
     });
     document.addEventListener('keydown', key, true); document.body.appendChild(ov); ov.querySelector('#cf-pw').focus();
   }
+  /* Ao excluir alguém que tem tarefas: manter (sem responsável) ou apagar também */
+  function ownerChoice(name, n, go) {
+    var ov = document.createElement('div'); ov.className = 'cf-ov'; ov.id = 'cf';
+    ov.innerHTML = '<form class="cf-box" role="dialog" aria-modal="true"><h3>O que fazer com as tarefas?</h3><p>' + esc(name) + ' tem ' + n + ' tarefa' + (n > 1 ? 's' : '') + '. Escolha:</p>' +
+      '<label class="opt"><input type="radio" name="om" value="keep" checked><span><b>Manter as tarefas</b><small>Ficam sem responsável, com o nome marcado “(excluído)”. Você pode apagá-las depois.</small></span></label>' +
+      '<label class="opt"><input type="radio" name="om" value="delete"><span><b>Excluir as tarefas também</b><small>Apaga as tarefas dele com comentários e fotos. Não dá para desfazer.</small></span></label>' +
+      '<div class="foot"><button type="button" class="btn" data-cf="no">Cancelar</button><button type="submit" class="btn primary">Continuar</button></div></form>';
+    function key(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+    function close() { ov.remove(); document.removeEventListener('keydown', key, true); }
+    ov.addEventListener('click', function (e) { if (e.target.closest('[data-cf=no]') || e.target === ov) close(); });
+    ov.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); var m = ov.querySelector('input[name=om]:checked').value; close(); go(m); });
+    document.addEventListener('keydown', key, true); document.body.appendChild(ov); ov.querySelector('[data-cf=no]').focus();
+  }
   function delGuard(title, run, o) {
     o = o || {};
     if (A.rules().delLock) return pwDialog(title, o.msg || 'Digite a senha de exclusão para continuar.', run);
@@ -138,6 +151,8 @@
       });
     }).catch(function () { toast('Não foi possível ativar os avisos agora.', 'bad'); }).then(function () { bt.disabled = false; pushRefresh(); });
   }
+  setInterval(function () { var e = document.getElementById('sc-t1'); if (!e) return; var p = e.textContent.split(':').map(Number), s = p[0] * 3600 + p[1] * 60 + p[2] + 1; e.textContent = [Math.floor(s / 3600) % 100, Math.floor(s % 3600 / 60), s % 60].map(function (n) { return ('0' + n).slice(-2); }).join(':'); }, 1000);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.id === 'tf-ck-new') { e.preventDefault(); tfCkAdd(); } });
   function saveTask(t) { return DB.save(S.wid, 'tasks', t).catch(fail); }
   function saveField(f) { return DB.save(S.wid, 'fields', f).catch(fail); }
 
@@ -427,7 +442,8 @@
     var edit = mode === 'edit', title = edit ? 'Editar tarefa' : mode === 'dup' ? 'Duplicar tarefa' : 'Nova tarefa';
     var date = edit || mode === 'dup' && false ? t.date : (t && mode === 'dup' ? A.today() : A.today());
     var owner = t ? t.assignedTo : S.me.uid, teamId = t ? t.teamId || '' : '';
-    var h = '<h2>' + title + '</h2><form id="task-form" data-mode="' + mode + '" data-id="' + (edit ? esc(t.id) : '') + '" data-orig="' + (edit ? esc([t.date, t.dateEnd || t.date, t.pStart || '', t.pEnd || ''].join('|')) : '') + '" novalidate style="margin-top:10px"><div class="grid2">';
+    var h = '<h2>' + title + '</h2><form id="task-form" data-mode="' + mode + '" data-id="' + (edit ? esc(t.id) : '') + '" data-orig="' + (edit ? esc([t.date, t.dateEnd || t.date, t.pStart || '', t.pEnd || ''].join('|')) : '') + '" novalidate style="margin-top:10px">' + tfTabsHtml() + '<div class="grid2" data-tp="g">';
+    tfCk = (t && (edit || mode === 'dup') ? t.checklist || [] : []).map(function (x) { return { id: edit ? x.id : A.newId(), text: x.text, done: edit ? !!x.done : false }; }); tfFiles = [];
     var dEnd = t && edit && t.dateEnd ? t.dateEnd : date, FC = A.formCfg(), B = {};
     function L(k, d) { var it = A.formItem(k); return it.label || d; }
     function RQ(k) { var it = A.formItem(k); return !!it.req && !(edit && (k === 'ps' || k === 'de' || k === 'pe')); }
@@ -453,11 +469,45 @@
     });
     if (edit ? A.canManage(t) : (A.isGestor() || A.isSup())) h += '<div class="fld span2"><label class="fm-ck"><input type="checkbox" id="tf-lock"' + (t && t.lockEmp ? '' : ' checked') + '> O funcionário pode editar esta tarefa</label><p class="sub" style="margin:2px 0 0">Desmarque para só você e os supervisores alterarem (o funcionário continua podendo iniciar, pausar e concluir).</p></div>';
     if (edit && !A.canManage(t) && A.rules().dateJustify) h += '<div class="fld span2" id="tf-just-row" hidden><label class="lab" for="tf-just">Justificativa da mudança de prazo <span class="req">*</span></label><input type="text" id="tf-just" maxlength="140" placeholder="Por que o prazo mudou?"></div>';
-    h += '</div><p class="err" id="tf-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">' + (edit ? 'Salvar' : 'Criar tarefa') + '</button></div></form>';
-    modal(h);
+    h += '</div>' + tfPanelsHtml(edit) + '<p class="err" id="tf-err" role="alert"></p><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button class="btn primary" type="submit">' + (edit ? 'Salvar' : 'Criar tarefa') + '</button></div></form>';
+    modal(h); tfRender();
   }
+  /* Abas da tarefa: Geral · Checklist · Anexos (sem sair da tela) */
+  var tfCk = [], tfFiles = [];
+  function tfTabsHtml() { return '<div class="seg tf-tabs" role="group" aria-label="Partes da tarefa"><button type="button" data-act="tf-tab" data-v="g" aria-pressed="true">Geral</button><button type="button" data-act="tf-tab" data-v="c" aria-pressed="false" id="tf-tab-c">Checklist</button><button type="button" data-act="tf-tab" data-v="a" aria-pressed="false" id="tf-tab-a">Anexos</button></div>'; }
+  function tfPanelsHtml(edit) {
+    return '<div data-tp="c" hidden><p class="sub" style="margin:0 0 8px">Liste o que precisa ser feito. Quem receber a tarefa já vê a lista e vai marcando.</p><div id="tf-ck-list"></div>' +
+      '<div class="add-opt"><input type="text" id="tf-ck-new" maxlength="120" placeholder="Novo item… ex.: Testar o sinal" aria-label="Novo item do checklist"><button type="button" class="btn sm" data-act="tf-ck-add">' + ic('plus') + 'Adicionar</button></div></div>' +
+      '<div data-tp="a" hidden><p class="sub" style="margin:0 0 8px">Fotos e arquivos (PDF, Excel, Word…, até 5 MB cada). Vão junto com a tarefa' + (edit ? '. Os já anexados continuam em Detalhes.' : '.') + '</p><div id="tf-files"></div>' +
+      '<div class="row"><label class="btn sm" for="tf-photo" style="cursor:pointer">' + ic('camera') + 'Foto</label><input type="file" id="tf-photo" accept="image/*" multiple class="sr"><label class="btn sm" for="tf-doc" style="cursor:pointer">' + ic('plus') + 'Arquivo</label><input type="file" id="tf-doc" accept=".pdf,.xls,.xlsx,.xlsm,.csv,.doc,.docx,.ppt,.pptx,.txt,.rtf,.odt,.ods,.zip" multiple class="sr"></div></div>';
+  }
+  function tfRender() {
+    var l = $('#tf-ck-list'); if (l) l.innerHTML = tfCk.length ? '<ul class="ck-stage">' + tfCk.map(function (x, i) { return '<li><span>' + esc(x.text) + '</span><button type="button" class="icon-btn" data-act="tf-ck-del" data-i="' + i + '" aria-label="Remover item">' + ic('x') + '</button></li>'; }).join('') + '</ul>' : '<p class="sub">Nenhum item ainda.</p>';
+    var f = $('#tf-files'); if (f) f.innerHTML = tfFiles.length ? '<ul class="files">' + tfFiles.map(function (x, i) { return '<li><span class="fi">' + esc(x.photo ? 'FOTO' : (A.fileExt(x.f.name) || 'arq').slice(0, 4).toUpperCase()) + '</span><span class="fn"><b>' + esc(x.f.name) + '</b><small>' + A.fmtSize(x.f.size) + '</small></span><button type="button" class="icon-btn" data-act="tf-file-del" data-i="' + i + '" aria-label="Remover anexo">' + ic('x') + '</button></li>'; }).join('') + '</ul>' : '<p class="sub">Nenhum anexo ainda.</p>';
+    var tc = $('#tf-tab-c'), ta = $('#tf-tab-a'); if (tc) tc.textContent = 'Checklist' + (tfCk.length ? ' (' + tfCk.length + ')' : ''); if (ta) ta.textContent = 'Anexos' + (tfFiles.length ? ' (' + tfFiles.length + ')' : '');
+  }
+  function tfTab(v) {
+    A.$$('#task-form [data-tp]').forEach(function (p) { p.hidden = p.getAttribute('data-tp') !== v; });
+    A.$$('#task-form .tf-tabs button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === v ? 'true' : 'false'); });
+  }
+  function tfCkAdd() { var i = $('#tf-ck-new'); if (!i) return; var v = i.value.trim(); if (!v) return; tfCk.push({ id: A.newId(), text: v.slice(0, 120), done: false }); i.value = ''; S.mDirty = true; tfRender(); i.focus(); }
+  function tfAddFiles(files, photo) {
+    var bad = '';
+    Array.prototype.forEach.call(files, function (f) {
+      if (photo) { if (!/^image\//.test(f.type)) { bad = '“' + f.name + '” não é uma imagem.'; return; } }
+      else { var e = fileCheck(f); if (e) { bad = e; return; } }
+      if (tfFiles.length >= 20) { bad = 'No máximo 20 anexos na criação.'; return; }
+      tfFiles.push({ f: f, photo: !!photo });
+    });
+    if (bad) toast(bad, 'warn'); S.mDirty = true; tfRender();
+  }
+  function sendPhoto(taskId, f) {
+    return Promise.all([imgResize(f, 240, .7), imgResize(f, 1280, .72)]).then(function (r) { return DB.addAtt(S.wid, { id: A.newId(), taskId: taskId, name: (f.name || 'foto').slice(0, 80), thumb: r[0], full: r[1], byUid: S.me.uid, byName: S.me.name, at: now() }); });
+  }
+  function uploadStaged(taskId, list) { return list.reduce(function (p, x) { return p.then(function () { return x.photo ? sendPhoto(taskId, x.f) : sendFile(taskId, x.f); }); }, Promise.resolve()); }
   function submitTask(form) {
-    var err = $('#tf-err'), mode = form.getAttribute('data-mode'), id = form.getAttribute('data-id');
+    var err = $('#tf-err'), mode = form.getAttribute('data-mode'), id = form.getAttribute('data-id'), stagedFiles = tfFiles.slice(), stagedCk = tfCk.map(function (x) { return { id: x.id, text: x.text, done: x.done }; });
+    tfTab('g');
     function gv(i, d) { var e = $('#' + i); return e ? e.value : (d === undefined ? '' : d); }
     var title = $('#tf-title').value.trim(), date = $('#tf-date').value, ps = gv('tf-ps'), pe = gv('tf-pe'), de = gv('tf-de') || date;
     if (!title) { err.textContent = 'Dê um título para a tarefa.'; $('#tf-title').focus(); return; }
@@ -510,7 +560,10 @@
       var prev = t.assignedTo; Object.assign(t, base);
       if (prev !== ownerId) { t.accept = acceptFor(prev); t.refuseReason = ''; }
       else if (t.accept === 'refused' && ownerId) { t.accept = acceptFor(''); }
-      A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t); toast('Tarefa atualizada'); if (prev !== ownerId) A.pn([ownerId], 'Tarefa atribuída a você', t.title + ' — por ' + S.me.name);
+      var oldCk = JSON.stringify((t.checklist || []).map(function (x) { return [x.id, x.text, !!x.done]; }));
+      t.checklist = stagedCk; if (JSON.stringify(stagedCk.map(function (x) { return [x.id, x.text, !!x.done]; })) !== oldCk) ch.push('checklist');
+      if (stagedFiles.length) ch.push(stagedFiles.length + ' anexo(s)');
+      A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(t.id, stagedFiles).catch(fail).then(function () { busy(-1); toast('Anexos enviados'); }); } }); toast('Tarefa atualizada'); if (prev !== ownerId) A.pn([ownerId], 'Tarefa atribuída a você', t.title + ' — por ' + S.me.name);
     } else {
       var batch = A.newId();
       var targets = ownerIds && ownerIds.length ? ownerIds : [ownerId], made = 0;
@@ -520,7 +573,8 @@
         var acc = oid && oid !== S.me.uid && A.rules().requireAccept ? 'pending' : '';
         var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acc, log: [], checklist: [] }, b2);
         if (targets.length > 1) nt.batchId = batch;
-        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt); made++; A.pn([oid], 'Nova tarefa para você', nt.title + ' — de ' + S.me.name);
+        nt.checklist = stagedCk.map(function (x) { return { id: A.newId(), text: x.text, done: false }; });
+        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(nt.id, stagedFiles).catch(fail).then(function () { busy(-1); }); } }); made++; A.pn([oid], 'Nova tarefa para você', nt.title + ' — de ' + S.me.name);
       });
       toast(made > 1 ? made + ' tarefas criadas (uma para cada responsável)' : 'Tarefa criada');
     }
@@ -737,6 +791,29 @@
       });
     }, Promise.resolve()).then(function () { A.logT(t, 'adicionou foto(s)', list.length + ''); saveTask(t); }).catch(fail).then(function () { var bz = $('#att-busy'); if (bz) bz.remove(); loadAtt(t); });
   }
+  /* Arquivos (PDF, Excel, Word…): lê, valida tipo/tamanho e guarda na tarefa */
+  function readData(file) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { rej(new Error('Não consegui ler o arquivo.')); }; r.readAsDataURL(file); }); }
+  function fileCheck(f) { if (!A.fileOk(f.name)) return '“' + f.name + '”: tipo não permitido (aceitos: PDF, Excel, Word, PowerPoint, CSV, TXT, ZIP).'; if (f.size > A.FILE_MAX) return '“' + f.name + '”: passa de 5 MB.'; return ''; }
+  function sendFile(taskId, f) {
+    return readData(f).then(function (data) {
+      return DB.addAtt(S.wid, { id: A.newId(), taskId: taskId, name: f.name.replace(/[\\/<>:"|?*\u0000-\u001f]/g, '_').slice(0, 80), thumb: '', full: data, mime: A.FILE_TYPES[A.fileExt(f.name)], size: f.size, byUid: S.me.uid, byName: S.me.name, at: now() });
+    });
+  }
+  function addFiles(t, files) {
+    var have = attList.filter(function (a) { return a.mime; }).length, list = [], bad = [];
+    Array.prototype.forEach.call(files, function (f) { var e = fileCheck(f); if (e) bad.push(e); else if (have + list.length < A.FILE_COUNT) list.push(f); });
+    if (bad.length) toast(bad[0], 'warn'); if (!list.length) return;
+    var g = $('#d-att-grid'); if (g) g.insertAdjacentHTML('beforeend', '<p class="sub" id="att-busy">Enviando…</p>');
+    list.reduce(function (p, f) { return p.then(function () { return sendFile(t.id, f); }); }, Promise.resolve())
+      .then(function () { A.logT(t, 'anexou arquivo(s)', list.map(function (f) { return f.name; }).join(', ').slice(0, 100)); saveTask(t); A.pn([t.assignedTo === S.me.uid ? t.createdBy : t.assignedTo], 'Novo anexo na tarefa', t.title); })
+      .catch(fail).then(function () { var bz = $('#att-busy'); if (bz) bz.remove(); loadAtt(t); });
+  }
+  function downloadData(src, name, mime) {
+    var m = /^data:[^;,]*;base64,(.*)$/.exec(src || ''); if (!m) { toast('Arquivo indisponível.', 'bad'); return; }
+    var bin = atob(m[1]), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u], { type: mime || 'application/octet-stream' })), a = document.createElement('a');
+    a.href = url; a.download = name || 'arquivo'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
   function lightbox(src) {
     var d = document.createElement('div'); d.id = 'lb'; d.className = 'lightbox'; d.innerHTML = '<button type="button" class="lb-x" aria-label="Fechar">' + ic('x') + '</button>';
     var im = document.createElement('img'); im.alt = 'Foto da tarefa'; im.src = A.safeImg(src); d.appendChild(im);
@@ -808,6 +885,10 @@
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), t = id && byId(id);
     switch (a) {
       case 'm-close': askClose(); break;
+      case 'tf-tab': tfTab(el.getAttribute('data-v')); break;
+      case 'tf-ck-add': tfCkAdd(); break;
+      case 'tf-ck-del': tfCk.splice(+el.getAttribute('data-i'), 1); S.mDirty = true; tfRender(); break;
+      case 'tf-file-del': tfFiles.splice(+el.getAttribute('data-i'), 1); tfRender(); break;
       case 'hint': { var lb = el.closest('label'); var hp = lb && lb.nextElementSibling; if (hp && hp.classList.contains('hint')) hp.hidden = !hp.hidden; break; }
       case 'pw-eye': { var pw = $('#a-pw'); pw.type = pw.type === 'password' ? 'text' : 'password'; break; }
       case 'auth-mode': S.authMode = el.getAttribute('data-m'); S.authType = null; showAuth(); break;
@@ -837,6 +918,7 @@
       case 'detail': if (t) openDetail(t); break;
       case 'ck-del': { var dt = byId(S.detail); if (dt) { dt.checklist = (dt.checklist || []).filter(function (x) { return x.id !== el.getAttribute('data-i'); }); saveTask(dt); } break; }
       case 'cm-del': delGuard('Apagar comentário', function (pw) { return DB.remove(S.wid, 'comments', id, pw); }, { confirm: 'Apagar este comentário?' }); break;
+      case 'att-dl': { var fa = attList.filter(function (x) { return x.id === id; })[0]; el.classList.add('busy'); Promise.resolve(DB.getAtt(S.wid, id)).then(function (src) { el.classList.remove('busy'); downloadData(src, fa && fa.name, fa && fa.mime); }).catch(function (e) { el.classList.remove('busy'); fail(e); }); break; }
       case 'att-open': { var ob = $('#d-att-grid'); el.classList.add('busy'); Promise.resolve(DB.getAtt(S.wid, id)).then(function (src) { el.classList.remove('busy'); if (src) lightbox(src); }).catch(fail); break; }
       case 'att-del': { var at = byId(S.detail); delGuard('Apagar foto', function (pw) { return Promise.resolve(DB.delAtt(S.wid, id, pw)).then(function () { if (at) loadAtt(at); toast('Foto apagada'); }); }, { confirm: 'Apagar esta foto?' }); break; }
       case 'dp-edit': { var dd = S.departments.filter(function (x) { return x.id === id; })[0]; if (dd) modal('<h2>Editar departamento</h2><form id="dept-form" data-id="' + esc(dd.id) + '" novalidate style="margin-top:10px"><div class="fld"><label class="lab" for="dp-name">Nome</label><input type="text" id="dp-name" maxlength="50" value="' + esc(dd.name) + '"></div>' +
@@ -846,6 +928,8 @@
       case 'dp-del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.remove(S.wid, 'departments', id, pw).then(function () { toast('Departamento excluído (as tarefas mantêm o nome)'); }); }); break;
       case 'pr-del': { var rl = A.pauseReasons().slice(), rj = +el.getAttribute('data-j'), rn = rl[rj]; rl.splice(rj, 1); delGuard('Remover motivo', function (pw) { return DB.checkDel(pw, S.wid).then(function (ok) { if (!ok) throw new Error('Senha de exclusão incorreta.'); return DB.saveWs(S.wid, { pauseReasons: rl }); }); }, { confirm: 'Remover o motivo “' + rn + '”?' }); break; }
       case 'pr-reset': ask('Voltar para a lista padrão de motivos de pausa?\nOs motivos que você criou serão perdidos.', function () { DB.saveWs(S.wid, { pauseReasons: null }).then(function () { toast('Lista padrão restaurada'); }).catch(fail); }, { title: 'Restaurar lista', ok: 'Restaurar' }); break;
+      case 'rep-del': { var rt0 = byId(id); if (!rt0) break;
+        ask('Excluir a tarefa “' + rt0.title + '”' + (rt0.assignedName ? ' (' + rt0.assignedName + ')' : '') + '? Não dá para desfazer.', function () { delGuard('Excluir', function (pw) { return DB.remove(S.wid, 'tasks', id, pw).then(function () { toast('Tarefa excluída'); }); }); }, { title: 'Excluir tarefa', ok: 'Excluir' }); break; }
       case 'del': S.confirmDel = id; render(); break;
       case 'del-no': S.confirmDel = null; render(); break;
       case 'del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.remove(S.wid, 'tasks', id, pw).then(function () { toast('Tarefa excluída'); }); }); break;
@@ -890,7 +974,9 @@
       case 'p-new': personForm(null); break;
       case 'p-edit': personForm(byPerson(id)); break;
       case 'p-del': S.confirmDel = 'p' + id; render(); break;
-      case 'p-del-yes': S.confirmDel = null; delGuard('Remover pessoa', function (pw) { return DB.remove(S.wid, 'people', id, pw).then(function () { S.teams.forEach(function (x) { if ((x.memberIds || []).indexOf(id) >= 0) { x.memberIds = x.memberIds.filter(function (m) { return m !== id; }); DB.save(S.wid, 'teams', x).catch(fail); } }); toast('Pessoa removida (as tarefas dela mantêm o nome)'); }); }); break;
+      case 'p-del-yes': { S.confirmDel = null; render(true); var pp = S.people.filter(function (x) { return x.id === id; })[0], pn0 = S.tasks.filter(function (x) { return x.assignedTo === id; }).length;
+        var pdo = function (mode) { delGuard('Remover pessoa', function (pw) { return DB.remove(S.wid, 'people', id, pw, mode).then(function () { toast(mode === 'delete' ? 'Pessoa e tarefas removidas' : 'Pessoa removida (as tarefas ficaram sem responsável)'); }); }); };
+        if (pn0) ownerChoice(pp ? pp.name : 'Esta pessoa', pn0, pdo); else pdo('keep'); break; }
       case 'tm-new': teamForm(null); break;
       case 'tm-edit': teamForm(byTeam(id)); break;
       case 'tm-del': S.confirmDel = 'm' + id; render(); break;
@@ -915,7 +1001,20 @@
       case 'u-del': S.confirmDel = 'u' + id; render(); break;
       case 'inv-del': S.confirmDel = 'i' + id; render(); break;
       case 'inv-del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.removeInvite(S.wid, id, pw).then(function () { toast('Convite cancelado'); }); }); break;
-      case 'u-del-yes': S.confirmDel = null; delGuard('Excluir', function (pw) { return DB.removeMember(S.wid, id, pw).then(function () { toast('Usuário removido'); }); }); break;
+      case 'u-del-yes': { S.confirmDel = null; render(true); var um = S.members.filter(function (x) { return x.uid === id; })[0], un0 = S.tasks.filter(function (x) { return x.assignedTo === id; }).length;
+        var udo = function (mode) { delGuard('Excluir', function (pw) { return DB.removeMember(S.wid, id, pw, mode).then(function () { toast(mode === 'delete' ? 'Usuário e tarefas removidos' : 'Usuário removido (as tarefas ficaram sem responsável)'); }); }); };
+        if (un0) ownerChoice(um ? um.name : 'Este usuário', un0, udo); else udo('keep'); break; }
+      case 'orph-check': { var ob = $('#orph-out'); if (ob) ob.textContent = 'Verificando…';
+        Promise.resolve(DB.orphansInfo(S.wid)).then(function (r) {
+          if (!ob) return; if (!r || !r.allowed) { ob.textContent = 'Só o gestor pode verificar.'; return; }
+          var tot = (r.tasks || 0) + (r.comments || 0) + (r.photos || 0) + (r.teamRefs || 0);
+          if (!tot) { ob.innerHTML = '<b style="color:var(--ok)">Tudo certo!</b> Não há nada solto nos dados.'; return; }
+          ob.innerHTML = '<p style="margin:0 0 8px">Encontrado: <b>' + (r.tasks || 0) + '</b> tarefa(s) de pessoas que não existem mais' + ((r.names || []).length ? ' (' + (r.names || []).map(esc).join(', ') + ')' : '') + ', <b>' + (r.comments || 0) + '</b> comentário(s) e <b>' + (r.photos || 0) + '</b> foto(s) sem tarefa, <b>' + (r.teamRefs || 0) + '</b> vínculo(s) de equipe quebrados.</p>' +
+            '<div class="row"><button type="button" class="btn sm primary" data-act="orph-fix" data-m="keep">Limpar e manter as tarefas (sem responsável)</button><button type="button" class="btn sm danger" data-act="orph-fix" data-m="delete">Limpar e excluir essas tarefas</button></div>';
+        }).catch(fail); break; }
+      case 'orph-fix': { var om = el.getAttribute('data-m');
+        delGuard('Limpar dados', function (pw) { return Promise.resolve(DB.orphansFix(S.wid, om, pw)).then(function (r) { toast('Dados limpos' + (r && r.tasks ? ' · ' + r.tasks + ' tarefa(s) ' + (om === 'delete' ? 'excluída(s)' : 'sem responsável') : '')); var ob = $('#orph-out'); if (ob) ob.innerHTML = '<b style="color:var(--ok)">Pronto!</b> Dados organizados.'; }); },
+          om === 'delete' ? { confirm: 'Excluir as tarefas de pessoas que não existem mais? Não dá para desfazer.' } : { confirm: 'Limpar os dados soltos e manter as tarefas sem responsável?' }); break; }
     }
   });
 
@@ -1009,6 +1108,9 @@
     if (el.id === 'tf-owner') { var ox = A.roster().filter(function (r) { return r.id === el.value; })[0], dsy = $('#tf-dept'); if (ox && ox.dept && dsy && !dsy.value) dsy.value = ox.dept; }
     if (['tf-date', 'tf-de', 'tf-ps', 'tf-pe'].indexOf(el.id) >= 0) { var jr = $('#tf-just-row'), fm = $('#task-form'); if (jr && fm) jr.hidden = fm.getAttribute('data-orig') === [$('#tf-date').value, ($('#tf-de') || $('#tf-date')).value || $('#tf-date').value, ($('#tf-ps') || {}).value || '', ($('#tf-pe') || {}).value || ''].join('|'); }
     if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); } } }
+    if (el.id === 'tf-photo' && el.files.length) { tfAddFiles(el.files, true); el.value = ''; }
+    if (el.id === 'tf-doc' && el.files.length) { tfAddFiles(el.files, false); el.value = ''; }
+    if (el.id === 'att-doc' && el.files.length) { var at3 = byId(S.detail); if (at3) addFiles(at3, el.files); el.value = ''; }
     if (el.id === 'att-file' && el.files.length) { var at2 = byId(S.detail); if (at2) addPhotos(at2, el.files); el.value = ''; }
     if (el.hasAttribute('data-fi')) {
       var fk = el.getAttribute('data-fi'), fp = el.getAttribute('data-prop'), fv = el.type === 'checkbox' ? el.checked : el.value;
@@ -1035,7 +1137,7 @@
     if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 90 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
     if (el.hasAttribute('data-pref')) {
       var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || k === 'idleMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
-      A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts();
+      A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts(); if (k === 'timeFmt') toast('Formato do tempo salvo: ' + ({ clock: 'relógio', full: 'por extenso', both: 'os dois' })[v]);
     }
     if (el.hasAttribute('data-role')) {
       var uid = el.getAttribute('data-role'), um2 = S.members.filter(function (x) { return x.uid === uid; })[0], nv2 = el.value, lbl = el.options[el.selectedIndex].text;

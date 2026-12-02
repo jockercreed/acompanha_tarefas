@@ -72,7 +72,11 @@
   A.weekday = function (d) { var p = d.split('-'); return WD[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; };
   A.fmtDur = function (ms) {
     ms = Math.max(0, Math.round(ms / 1000));
-    var h = Math.floor(ms / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60;
+    var h = Math.floor(ms / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60, f = A.prefs && A.prefs.timeFmt;
+    if (h >= 24 && (f === 'full' || f === 'both')) { // mostra em dias conforme a preferência
+      var d = Math.floor(h / 24), hh = h % 24, long = d + (d === 1 ? ' dia ' : ' dias ') + hh + ' h ' + m + ' min';
+      return f === 'both' ? long + ' (' + h + 'h ' + pad(m) + 'm)' : long;
+    }
     if (h) return h + 'h ' + pad(m) + 'm';
     if (m) return m + ' min';
     return s + 's';
@@ -89,6 +93,12 @@
     p.push(s + ' s');
     return p.join(' ') + (f === 'both' ? ' (' + clock + ')' : '');
   };
+  /* Anexos: tipos de arquivo aceitos (lista fechada: nada executável/HTML) e limites */
+  A.FILE_TYPES = { pdf: 'application/pdf', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12', csv: 'text/csv', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', zip: 'application/zip' };
+  A.FILE_MAX = 5 * 1024 * 1024; A.FILE_COUNT = 12;
+  A.fileExt = function (n) { var m = /\.([a-z0-9]{2,5})$/i.exec(n || ''); return m ? m[1].toLowerCase() : ''; };
+  A.fileOk = function (n) { return !!A.FILE_TYPES[A.fileExt(n)]; };
+  A.fmtSize = function (b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
   A.tlCls = function () { var f = A.prefs && A.prefs.timeFmt; return f === 'full' || f === 'both' ? ' tl' : ''; };
   A.hours = function (ms) { return Math.round(ms / 360000) / 10; };
 
