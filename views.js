@@ -104,7 +104,7 @@
   };
 
   /* ---------- Cabeçalho / navegação ---------- */
-  var NAV = [['tarefas', 'Tarefas', 'tasks'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
+  var NAV = [['hoje', 'Hoje', 'today'], ['tarefas', 'Tarefas', 'tasks'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
   A.canView = function (v) {
     if (v === 'dashboard') return A.isGestor() || A.isSup() || !!A.rules().empDash;
     if (v === 'relatorios') return A.isGestor() || A.isSup() || !!A.rules().empReports;
@@ -354,6 +354,37 @@
         return '<section class="b-col"><h3>' + c[1] + ' <span class="ct">' + L.length + '</span></h3>' + (L.length ? L.map(function (t) { return A.taskCard(t, now); }).join('') : '<p class="sub">Nada aqui.</p>') + '</section>';
       }).join('') + '</div>';
     } else h += '<div class="tasks">' + list.map(function (t) { return A.taskCard(t, now); }).join('') + '</div>';
+    return h;
+  };
+  /* ---------- Hoje: o que importa agora ---------- */
+  A.hojeHtml = function (now) {
+    var me = S.me.uid, lead = A.adv() && (A.isGestor() || A.isSup()), all = lead && S.hojeAll;
+    var tdy = A.today();
+    var mine = function (t) { return !A.adv() || all || t.assignedTo === me || (!t.assignedTo && !lead); };
+    var B = { run: [], late: [], today: [], next: [] }, doneN = 0;
+    S.tasks.filter(mine).forEach(function (t) {
+      if (t.status === 'done') { if (t.doneAt && A.dateStr(new Date(t.doneAt)) === tdy) doneN++; return; }
+      var k = A.dl(t, now).k;
+      if (t.status === 'running') B.run.push(t);
+      else if (k === 'overdue' || k === 'late-start') B.late.push(t);
+      else if ((t.date || tdy) <= tdy) B.today.push(t);
+      else B.next.push(t);
+    });
+    var byStart = function (a, b) { return ((a.date || '') + (a.pStart || '99')) < ((b.date || '') + (b.pStart || '99')) ? -1 : 1; };
+    B.today.sort(byStart); B.next.sort(byStart);
+    B.late.sort(function (a, b) { return (A.dl(b, now).late || 0) - (A.dl(a, now).late || 0); });
+    var hr = new Date().getHours(), hi = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite', first = (S.me.name || '').split(' ')[0];
+    var pend = A.pending().filter(function (x) { return all || mine(x[0]) || A.canManage(x[0]); });
+    var h = '<div class="page-h"><div><h1>' + esc(hi) + (first ? ', ' + esc(first) : '') + '</h1><p>' + esc(A.fmtDate(tdy)) + ' · seu dia em um só lugar.</p></div><div class="row">' +
+      (lead ? '<div class="seg" id="h-scope"><button data-act="h-scope" data-v="me" aria-pressed="' + !all + '">Minhas</button><button data-act="h-scope" data-v="all" aria-pressed="' + all + '">Todas</button></div>' : '') +
+      (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div></div>';
+    h += '<div class="h-stats"><div class="h-st run"><b>' + B.run.length + '</b><span>em andamento</span></div><div class="h-st ' + (B.late.length ? 'bad' : '') + '"><b>' + B.late.length + '</b><span>atrasadas</span></div><div class="h-st"><b>' + B.today.length + '</b><span>para hoje</span></div><div class="h-st ok"><b>' + doneN + '</b><span>concluídas hoje</span></div></div>';
+    var sec = function (title, cls, list, extra) { return list.length ? '<section class="h-sec ' + cls + '"><h2>' + title + ' <span class="ct">' + list.length + '</span></h2><div class="tasks">' + list.map(function (t) { return A.taskCard(t, now); }).join('') + '</div>' + (extra || '') + '</section>' : ''; };
+    if (pend.length) h += '<section class="h-sec"><h2>Pendências <span class="ct">' + pend.length + '</span></h2><div class="h-pend">' + pend.map(function (x) { return '<button type="button" class="n-item unread" data-act="n-open" data-id="' + esc(x[0].id) + '"><b>' + esc(x[0].title) + '</b><span class="n-tx">' + esc(x[1]) + '</span></button>'; }).join('') + '</div></section>';
+    h += sec('Em andamento', 'run', B.run) + sec('Atrasadas', 'late', B.late) + sec('Para hoje', 'today', B.today);
+    var nx = S.hojeMore ? B.next : B.next.slice(0, 3);
+    h += sec('Próximos dias', 'next', nx, B.next.length > 3 ? '<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="h-more">' + (S.hojeMore ? 'Mostrar menos' : 'Ver mais ' + (B.next.length - 3)) + '</button></div>' : '');
+    if (!B.run.length && !B.late.length && !B.today.length && !B.next.length && !pend.length) h += '<div class="empty"><h3>' + (doneN ? 'Tudo em dia! 🎉' : 'Nada para hoje') + '</h3><p>' + (doneN ? 'Você concluiu ' + doneN + ' tarefa(s) hoje.' : 'Nenhuma tarefa sua para agora.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '<a class="btn" href="#tarefas">Ver todas as tarefas</a></div></div>';
     return h;
   };
   A.tasksHtml = function (now) {
@@ -618,7 +649,7 @@
       sw('sound', 'Som ao receber aviso', 'Um “bip” curto quando algo atrasar ou estiver vencendo') + '</section>';
     h += '<section class="card"><h3>Cronômetro das tarefas</h3><div class="setting"><div class="tx"><b>Como mostrar o tempo</b><span>Vale para o contador, o tempo previsto e os totais. Salva sozinho ao escolher. Exemplo: <b>' + A.fmtDur(((2 * 24 + 1) * 3600 + 30 * 60) * 1000) + '</b></span></div><select data-pref="timeFmt" style="width:auto" aria-label="Formato do cronômetro">' + [['clock', 'Relógio — 99:15:42'], ['full', 'Por extenso — 4 dias 3 h 15 min 42 s'], ['both', 'Os dois']].map(function (o) { return '<option value="' + o[0] + '"' + ((p.timeFmt || 'clock') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></section>' +
     '<section class="card"><h3>Deixar mais limpo</h3>' + sw('showWhy', 'Mostrar “Por quê” nos cartões', 'O objetivo da tarefa') + sw('showHow', 'Mostrar “Como” nos cartões', 'O método ou passos') + sw('showHist', 'Mostrar histórico de tempo', 'Pausas e trechos trabalhados') + sw('hideDone', 'Esconder concluídas na lista', 'Elas continuam nos relatórios') + sw('confirm', 'Pedir confirmação nas ações', 'Mostra um aviso antes de salvar, iniciar, aprovar, mudar perfis ou regras. Exclusões sempre pedem confirmação') +
-      '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
+      '<div class="setting"><div class="tx"><b>Tela inicial</b><span>Onde o sistema abre</span></div><select data-pref="startView" style="width:auto"><option value="hoje"' + (p.startView === 'hoje' ? ' selected' : '') + '>Hoje</option><option value="tarefas"' + (p.startView === 'tarefas' ? ' selected' : '') + '>Tarefas</option><option value="dashboard"' + (p.startView === 'dashboard' ? ' selected' : '') + '>Dashboard</option><option value="relatorios"' + (p.startView === 'relatorios' ? ' selected' : '') + '>Relatórios</option></select></div></section>';
     if (g) {
       h += '<section class="card"><h3>Empresa</h3><div class="row" style="margin-bottom:10px"><div class="logo-prev">' + (S.ws.logo ? '<img src="' + esc(A.safeImg(S.ws.logo)) + '" alt="">' : esc((S.ws.name || 'A').charAt(0).toUpperCase())) + '</div><div style="flex:1;min-width:140px"><label class="lab" for="ws-name">Nome</label><input type="text" id="ws-name" value="' + esc(S.ws.name || '') + '"></div></div>' +
         '<div class="row"><button class="btn sm" data-act="ws-save">Salvar nome</button><label class="btn sm" for="ws-logo" style="cursor:pointer">Enviar e ajustar logo</label><input type="file" id="ws-logo" accept="image/*" class="sr">' + (S.ws.logo ? '<button class="btn sm ghost danger" data-act="ws-logo-del">Remover logo</button>' : '') + '</div></section>';

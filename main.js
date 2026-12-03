@@ -313,6 +313,7 @@
     }
     var od2 = openDetails(), html;
     if (S.view === 'tarefas') html = A.tasksHtml(t);
+    else if (S.view === 'hoje') html = A.hojeHtml(t);
     else if (S.view === 'dashboard') html = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
     else if (S.view === 'relatorios') html = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
     else if (S.view === 'rotinas') html = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
@@ -368,7 +369,7 @@
       var task = byId(el.getAttribute('data-id')); if (!task) return;
       el.textContent = el.getAttribute('data-live') === 'w' ? A.fmtClock(A.worked(task, t)) : A.fmtDur(A.paused(task, t) - A.pausedBefore(task, t));
     });
-    if (tick % 30 === 0 && !$('#modal-root').firstChild && (S.view === 'tarefas' || S.view === 'dashboard')) render();
+    if (tick % 30 === 0 && !$('#modal-root').firstChild && (S.view === 'tarefas' || S.view === 'dashboard' || S.view === 'hoje')) render();
   }, 1000);
 
   /* ================= Ações de tarefa ================= */
@@ -922,6 +923,8 @@
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
       case 'push-toggle': A.pushToggle(); break;
+      case 'h-scope': S.hojeAll = el.getAttribute('data-v') === 'all'; render(true); break;
+      case 'h-more': S.hojeMore = !S.hojeMore; render(true); break;
       case 'n-readall': markNotifs((S.notifs || []).map(function (n) { return n.id; })); break;
       case 'n-clear': markNotifs((S.notifs || []).filter(function (n) { return n.read; }).map(function (n) { return n.id; }), true); break;
       case 'n-note': markNotifs((el.getAttribute('data-ids') || '').split(','));

@@ -170,3 +170,6 @@ Segurança: só gente logada da mesma empresa consegue avisar colegas; a chave s
 - Várias atualizações da mesma tarefa aparecem juntas ("+N atualizações"). Tocar abre a tarefa e marca como lida; há "Marcar todas como lidas" e "Limpar lidas".
 - Exige rodar o `atualizar-banco.sql` (cria a tabela `notifs`).
 - Manutenção dos dados agora também acha tarefas mantidas como "(excluído)" e permite apagá-las.
+
+### Tela "Hoje"
+Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (com cronômetro ao vivo), atrasadas, para hoje, pendências (aceite/conferência) e próximos dias, com contadores no topo. Gestor e supervisor alternam entre **Minhas** e **Todas**. Para abrir o sistema nela, escolha "Tela inicial: Hoje" em Configurações.
