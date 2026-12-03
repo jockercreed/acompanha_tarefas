@@ -163,3 +163,10 @@ Segurança: só gente logada da mesma empresa consegue avisar colegas; a chave s
 - **Nova tarefa em abas**: Geral / Checklist / Anexos — checklist e arquivos já vão na criação.
 - **Cronômetro**: em Configurações escolha relógio, dias/horas ou ambos (ex.: 30 dias 7 h 40 min 10 s). Aparece aviso ao salvar.
 - **Tela de login**: cores fixas; no desktop mostra uma demonstração animada. Para usar um vídeo real, troque o painel `.sc` por uma tag `<video>`.
+
+### Avisos por tarefa (sino)
+- Quem recebe uma tarefa é avisado no sino (aba **Minhas tarefas**) e, com o push ativado, também no celular. Depois recebe aviso de tudo que mudar **nas tarefas atribuídas a ele**: iniciada, pausada, concluída, aprovada, reaberta, edição (prazo etc.), comentário, anexo, checklist.
+- Só o responsável vê os avisos; quem fez a mudança não é avisado da própria ação. Tarefa só de equipe (sem responsável) não gera aviso individual.
+- Várias atualizações da mesma tarefa aparecem juntas ("+N atualizações"). Tocar abre a tarefa e marca como lida; há "Marcar todas como lidas" e "Limpar lidas".
+- Exige rodar o `atualizar-banco.sql` (cria a tabela `notifs`).
+- Manutenção dos dados agora também acha tarefas mantidas como "(excluído)" e permite apagá-las.

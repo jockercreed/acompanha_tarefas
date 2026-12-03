@@ -121,6 +121,22 @@
     var seen = {}; uids = (uids || []).filter(function (u) { if (!u || u === S.me.uid || seen[u]) return false; seen[u] = 1; return true; });
     if (uids.length) DB.pushNotify(uids, title, body, '#tarefas');
   }
+  /* Aviso por tarefa: vai para o sino de quem recebeu (só o responsável) e também como push */
+  var knownN = {};
+  A.tnote = function (t, title, body, to) {
+    if (!t || !S.me) return;
+    var seen = {}, uids = (to || (t.assignedTo ? [t.assignedTo] : [])).filter(function (u) { if (!u || u === S.me.uid || seen[u] || !S.members.some(function (m) { return m.uid === u; })) return false; seen[u] = 1; return true; });
+    if (!uids.length) return;
+    DB.notifAdd(S.wid, uids, { id: A.newId(), taskId: t.id, title: t.title, text: String(title + (body ? ' — ' + body : '')).slice(0, 220), by: S.me.name, at: now(), read: false });
+    pn(uids, title, t.title + (body ? ' — ' + body : ''));
+  };
+  A.unreadN = function () { return (S.notifs || []).filter(function (n) { return !n.read; }).length; };
+  function markNotifs(ids, del) {
+    var list = (S.notifs || []).filter(function (n) { return ids.indexOf(n.id) >= 0; });
+    if (!list.length) return;
+    if (del) DB.notifDel(S.wid, list.map(function (n) { return n.id; }));
+    else DB.notifSave(S.wid, list.filter(function (n) { return !n.read; }).map(function (n) { return Object.assign({}, n, { read: true }); }));
+  }
   function managersOf(t) { return S.members.filter(function (m) { return m.role === 'gestor' || (m.role === 'supervisor' && t.deptId && m.dept === t.deptId); }).map(function (m) { return m.uid; }); }
   function pushKey() { var k = window.PUSH_PUBLIC_KEY, b = atob((k + '='.repeat((4 - k.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
   function tmo(pr, ms) { return Promise.race([pr, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms); })]); }
@@ -200,6 +216,14 @@
       tasks: function (v) { S.rawTasks = v; S.ready.tasks = 1; changed(); }, teams: done('teams'), people: done('people'),
       departments: function (v) { S.departments = v; changed(); },
       comments: function (v) { S.comments = v; changed(); },
+      notifs: function (v) {
+        v.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+        var first = !S.ready.notifs; S.ready.notifs = 1;
+        var fresh = v.filter(function (n) { return !n.read && !knownN[n.id]; }); v.forEach(function (n) { knownN[n.id] = 1; });
+        S.notifs = v;
+        if (!first && fresh.length && shown) { toast('🔔 ' + fresh[0].text + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''), 'warn'); if (A.prefs.sound) beep(); }
+        if (shown) renderChrome(); else changed();
+      },
       recurring: function (v) { S.recurring = v; changed(); },
       invites: function (v) { S.invites = v; if (shown) render(); },
       fields: function (v) { v.sort(function (a, b) { return (a.order || 0) - (b.order || 0); }); S.fields = v; S.ready.fields = 1; changed(); },
@@ -213,7 +237,7 @@
     });
     started = true;
   }
-  function teardown() { nicheAsked = false; if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.recurring = []; S.del = null; lastLock = null; S.invites = []; S.ws = {}; S.ready = {}; }
+  function teardown() { nicheAsked = false; if (unsub) { unsub(); unsub = null; } started = false; S.me = null; S.wid = null; S.tasks = []; S.rawTasks = []; S.fields = []; S.members = []; S.teams = []; S.people = []; S.departments = []; S.comments = []; S.notifs = []; knownN = {}; S.recurring = []; S.del = null; lastLock = null; S.invites = []; S.ws = {}; S.ready = {}; }
 
   var shown = false;
   function changed() {
@@ -269,7 +293,7 @@
     var c = A.chromeHtml(), al = A.alerts(now());
     var setH = function (el, h) { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
     setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand);
-    var nLate = al.late.length, nSoon = al.soon.length, n = nLate + nSoon + A.pending().length;
+    var nLate = al.late.length, nSoon = al.soon.length, n = nLate + nSoon + A.pending().length + A.unreadN();
     setH($('#bell-btn'), ic('bell') + (n ? '<span class="badge' + (nLate ? '' : ' soft') + '">' + (n > 99 ? '99+' : n) + '</span>' : ''));
     $('#bell-btn').setAttribute('aria-label', 'Notificações' + (n ? ' (' + n + ' pendentes)' : ''));
     setH($('#theme-btn'), ic(A.isDark() ? 'sun' : 'moon'));
@@ -563,7 +587,7 @@
       var oldCk = JSON.stringify((t.checklist || []).map(function (x) { return [x.id, x.text, !!x.done]; }));
       t.checklist = stagedCk; if (JSON.stringify(stagedCk.map(function (x) { return [x.id, x.text, !!x.done]; })) !== oldCk) ch.push('checklist');
       if (stagedFiles.length) ch.push(stagedFiles.length + ' anexo(s)');
-      A.logT(t, 'editou a tarefa', ch.join('; ')); saveTask(t).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(t.id, stagedFiles).catch(fail).then(function () { busy(-1); toast('Anexos enviados'); }); } }); toast('Tarefa atualizada'); if (prev !== ownerId) A.pn([ownerId], 'Tarefa atribuída a você', t.title + ' — por ' + S.me.name);
+      if (prev !== ownerId) A.noNote = true; A.logT(t, 'editou a tarefa', ch.join('; ')); A.noNote = false; saveTask(t).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(t.id, stagedFiles).catch(fail).then(function () { busy(-1); toast('Anexos enviados'); }); } }); toast('Tarefa atualizada'); if (prev !== ownerId) A.tnote(t, 'Tarefa atribuída a você', 'por ' + S.me.name, [ownerId]);
     } else {
       var batch = A.newId();
       var targets = ownerIds && ownerIds.length ? ownerIds : [ownerId], made = 0;
@@ -574,7 +598,7 @@
         var nt = Object.assign({ id: A.newId(), status: 'todo', segs: [], doneAt: null, result: '', createdAt: now(), createdBy: S.me.uid, accept: acc, log: [], checklist: [] }, b2);
         if (targets.length > 1) nt.batchId = batch;
         nt.checklist = stagedCk.map(function (x) { return { id: A.newId(), text: x.text, done: false }; });
-        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(nt.id, stagedFiles).catch(fail).then(function () { busy(-1); }); } }); made++; A.pn([oid], 'Nova tarefa para você', nt.title + ' — de ' + S.me.name);
+        A.logT(nt, 'criou a tarefa', nt.assignedName ? 'responsável: ' + nt.assignedName + (targets.length > 1 ? ' (junto com mais ' + (targets.length - 1) + ')' : '') : ''); saveTask(nt).then(function () { if (stagedFiles.length) { busy(1, 'Enviando anexos…'); return uploadStaged(nt.id, stagedFiles).catch(fail).then(function () { busy(-1); }); } }); made++; A.tnote(nt, 'Nova tarefa para você', 'de ' + S.me.name, [oid]);
       });
       toast(made > 1 ? made + ' tarefas criadas (uma para cada responsável)' : 'Tarefa criada');
     }
@@ -805,7 +829,7 @@
     if (bad.length) toast(bad[0], 'warn'); if (!list.length) return;
     var g = $('#d-att-grid'); if (g) g.insertAdjacentHTML('beforeend', '<p class="sub" id="att-busy">Enviando…</p>');
     list.reduce(function (p, f) { return p.then(function () { return sendFile(t.id, f); }); }, Promise.resolve())
-      .then(function () { A.logT(t, 'anexou arquivo(s)', list.map(function (f) { return f.name; }).join(', ').slice(0, 100)); saveTask(t); A.pn([t.assignedTo === S.me.uid ? t.createdBy : t.assignedTo], 'Novo anexo na tarefa', t.title); })
+      .then(function () { A.logT(t, 'anexou arquivo(s)', list.map(function (f) { return f.name; }).join(', ').slice(0, 100)); saveTask(t); if (t.assignedTo === S.me.uid) A.pn([t.createdBy], 'Novo anexo na tarefa', t.title); })
       .catch(fail).then(function () { var bz = $('#att-busy'); if (bz) bz.remove(); loadAtt(t); });
   }
   function downloadData(src, name, mime) {
@@ -898,6 +922,10 @@
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
       case 'push-toggle': A.pushToggle(); break;
+      case 'n-readall': markNotifs((S.notifs || []).map(function (n) { return n.id; })); break;
+      case 'n-clear': markNotifs((S.notifs || []).filter(function (n) { return n.read; }).map(function (n) { return n.id; }), true); break;
+      case 'n-note': markNotifs((el.getAttribute('data-ids') || '').split(','));
+      /* cai para abrir a tarefa */
       case 'n-open': setNotif(false); S.f.status = []; S.f.who = []; S.f.team = []; S.f.dept = []; S.f.cf = {}; S.f.period = 'all'; S.f.q = ''; S.focus = id; if (S.view === 'tarefas') render(true); else gotoView('tarefas');
         setTimeout(function () { var c = $('#t-' + id); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); setTimeout(function () { S.focus = null; render(); }, 3500); break;
       case 'goto-settings': setNotif(false); gotoView('config'); break;
@@ -914,7 +942,7 @@
       case 'accept': if (t) ask('Aceitar “' + t.title + '”?\nDepois disso você poderá iniciá-la.', function () { t.accept = 'accepted'; t.refuseReason = ''; A.logT(t, 'aceitou a tarefa'); saveTask(t); toast('Tarefa aceita'); A.pn([t.createdBy], S.me.name + ' aceitou a tarefa', t.title); }, { title: 'Aceitar tarefa', ok: 'Aceitar' }); break;
       case 'refuse': if (t) noteModal('refuse', t); break;
       case 'return': if (t) noteModal('return', t); break;
-      case 'approve': if (t && A.canManage(t)) ask('Aprovar “' + t.title + '”?\nEla passa para Concluída.', function () { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); A.pn([t.assignedTo], 'Tarefa aprovada', t.title); }, { title: 'Aprovar tarefa', ok: 'Aprovar' }); break;
+      case 'approve': if (t && A.canManage(t)) ask('Aprovar “' + t.title + '”?\nEla passa para Concluída.', function () { t.status = 'done'; t.approvedBy = S.me.name; delete t.returned; A.logT(t, 'aprovou a tarefa'); saveTask(t); toast('Tarefa aprovada'); }, { title: 'Aprovar tarefa', ok: 'Aprovar' }); break;
       case 'detail': if (t) openDetail(t); break;
       case 'ck-del': { var dt = byId(S.detail); if (dt) { dt.checklist = (dt.checklist || []).filter(function (x) { return x.id !== el.getAttribute('data-i'); }); saveTask(dt); } break; }
       case 'cm-del': delGuard('Apagar comentário', function (pw) { return DB.remove(S.wid, 'comments', id, pw); }, { confirm: 'Apagar este comentário?' }); break;
@@ -1052,11 +1080,11 @@
       ask('Salvar o departamento “' + dn + '”?', function () {       if (dd2) { dd2.name = dn; dd2.share = !!$('#dp-share').checked; DB.save(S.wid, 'departments', dd2).then(function () { renameInTasks('dept', did, dn); toast('Departamento salvo'); }).catch(fail); } closeModal(); }, { title: 'Salvar departamento', ok: 'Salvar' });
     } else if (id === 'ck-add') {
       var ci = f.querySelector('input'), cv = ci.value.trim(), ct = byId(f.getAttribute('data-id'));
-      if (cv && ct) { ct.checklist = (ct.checklist || []).concat([{ id: A.newId(), text: cv, done: false }]); saveTask(ct); }
+      if (cv && ct) { ct.checklist = (ct.checklist || []).concat([{ id: A.newId(), text: cv, done: false }]); saveTask(ct); A.tnote(ct, S.me.name + ' adicionou item no checklist', cv.slice(0, 80)); }
       ci.value = '';
     } else if (id === 'cm-add') {
       var cta = f.querySelector('textarea'), cx = cta.value.trim(), cid = f.getAttribute('data-id');
-      if (cx) { DB.save(S.wid, 'comments', { id: A.newId(), taskId: cid, uid: S.me.uid, name: S.me.name, text: cx, at: now() }).catch(fail); cta.value = ''; }
+      if (cx) { DB.save(S.wid, 'comments', { id: A.newId(), taskId: cid, uid: S.me.uid, name: S.me.name, text: cx, at: now() }).catch(fail); A.tnote(byId(cid), S.me.name + ' comentou', cx.slice(0, 100)); cta.value = ''; }
     } else if (id === 'niche-form') {
       var nsel = A.$$('[name=niche]:checked')[0]; if (!nsel) { $('#nc-err').textContent = 'Escolha um tipo de negócio.'; return; }
       var nfirst = f.getAttribute('data-first') === '1', nid = nsel.value, nn = A.nicheById(nid);
@@ -1107,7 +1135,7 @@
     if (el.id === 'tf-team') { var os = $('#tf-owner'), cur = os ? os.value : ''; if (os) os.innerHTML = ownerOptions(el.value, cur, ''); var ow = $('#tf-owners'); if (ow) { ow.innerHTML = ownersHtml(el.value, A.$$('#tf-owners [data-ow]:checked').map(function (c) { return c.getAttribute('data-ow'); })); ownCount(); } var tmx = byTeam(el.value), dsx = $('#tf-dept'); if (tmx && tmx.deptId && dsx && !dsx.value) dsx.value = tmx.deptId; }
     if (el.id === 'tf-owner') { var ox = A.roster().filter(function (r) { return r.id === el.value; })[0], dsy = $('#tf-dept'); if (ox && ox.dept && dsy && !dsy.value) dsy.value = ox.dept; }
     if (['tf-date', 'tf-de', 'tf-ps', 'tf-pe'].indexOf(el.id) >= 0) { var jr = $('#tf-just-row'), fm = $('#task-form'); if (jr && fm) jr.hidden = fm.getAttribute('data-orig') === [$('#tf-date').value, ($('#tf-de') || $('#tf-date')).value || $('#tf-date').value, ($('#tf-ps') || {}).value || '', ($('#tf-pe') || {}).value || ''].join('|'); }
-    if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); } } }
+    if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); A.tnote(kt, S.me.name + (el.checked ? ' marcou' : ' desmarcou') + ' item do checklist', ki.text.slice(0, 80)); } } }
     if (el.id === 'tf-photo' && el.files.length) { tfAddFiles(el.files, true); el.value = ''; }
     if (el.id === 'tf-doc' && el.files.length) { tfAddFiles(el.files, false); el.value = ''; }
     if (el.id === 'att-doc' && el.files.length) { var at3 = byId(S.detail); if (at3) addFiles(at3, el.files); el.value = ''; }

@@ -6,7 +6,7 @@
   var S = A.S = {
     me: null, wid: null, ws: {}, tasks: [], rawTasks: [], fields: [], members: [], teams: [], people: [], departments: [], comments: [], recurring: [], ready: {}, detail: null,
     view: 'tarefas', f: { q: '', status: [], who: [], team: [], dept: [], cf: {}, period: 'month' }, dash: { period: 'week', group: 'owner' },
-    rep: { from: '', to: '', group: 'owner', show: 'resumo', f: { status: [], who: [], team: [], dept: [], cf: {} } }, invites: [], focus: null, confirmDel: null, notifTab: 'late', authMode: 'in', installEvt: null
+    rep: { from: '', to: '', group: 'owner', show: 'resumo', f: { status: [], who: [], team: [], dept: [], cf: {} } }, invites: [], focus: null, confirmDel: null, notifTab: 'mine', authMode: 'in', installEvt: null
   };
   A.roster = function () {
     var r = S.members.map(function (m) { return { id: m.uid, name: m.name || m.email, login: true, role: m.role, dept: m.dept || '' }; })
@@ -50,6 +50,7 @@
   A.needsReview = function (t) { return !!A.rules().requireApproval && !A.canManage(t); };
   A.logT = function (t, a, d) {
     t.log = (t.log || []).concat([{ at: Date.now(), u: S.me.uid, n: S.me.name, a: a, d: d || '' }]).slice(-150);
+    if (A.tnote && !A.noNote && a !== 'criou a tarefa') A.tnote(t, S.me.name + ' ' + a, d ? String(d).slice(0, 120) : '');
   };
   A.pending = function () {
     var r = [];
@@ -137,21 +138,36 @@
     r.ok.sort(function (a, b) { return a[1].left - b[1].left; });
     return r;
   };
+  A.ago = function (ts) {
+    var m = Math.max(0, Math.round((Date.now() - (ts || 0)) / 60000));
+    if (m < 1) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.round(m / 60); if (h < 24) return 'há ' + h + ' h'; return 'há ' + Math.round(h / 24) + ' d';
+  };
   A.notifHtml = function (now) {
     var al = A.alerts(now), tab = S.notifTab;
     var pend = A.pending().map(function (x) { return [x[0], { cls: 'warn', label: x[1] }]; });
     var lists = { pend: pend, late: al.late.concat(al.doneLate), soon: al.soon, ok: al.ok };
-    var tabs = [['pend', 'Pendências', pend.length], ['late', 'Fora do prazo', al.late.length + al.doneLate.length], ['soon', 'Vencendo', al.soon.length], ['ok', 'Dentro do prazo', al.ok.length]];
+    var un = {}, groups = [];
+    (S.notifs || []).slice(0, 60).forEach(function (n) {
+      if (n.read) { groups.push({ n: n, c: 1, ids: [n.id], read: true }); return; }
+      var g = un[n.taskId]; if (g) { g.c++; g.ids.push(n.id); } else { g = un[n.taskId] = { n: n, c: 1, ids: [n.id] }; groups.push(g); }
+    });
+    var tabs = [['mine', 'Minhas tarefas', A.unreadN()], ['pend', 'Pendências', pend.length], ['late', 'Fora do prazo', al.late.length + al.doneLate.length], ['soon', 'Vencendo', al.soon.length], ['ok', 'Dentro do prazo', al.ok.length]];
     var h = '<div class="notif" role="dialog" aria-label="Notificações"><div class="notif-h"><h3>Notificações</h3><button class="icon-btn" data-act="bell" aria-label="Fechar">' + ic('x') + '</button></div><div class="notif-tabs">';
     tabs.forEach(function (x) { h += '<button class="chip-btn" data-act="n-tab" data-t="' + x[0] + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + ' <span class="ct">' + x[2] + '</span></button>'; });
     h += '</div><div class="notif-list">';
-    var L = lists[tab];
-    if (!L.length) h += '<div class="n-empty">' + (tab === 'pend' ? 'Nada esperando por você.' : tab === 'late' ? 'Nenhuma tarefa fora do prazo. 👏' : tab === 'soon' ? 'Nada vencendo nos próximos ' + A.prefs.warnMin + ' min.' : 'Nenhuma tarefa com prazo em andamento.') + '</div>';
+    var L = lists[tab] || [];
+    if (tab === 'mine') {
+      if (!groups.length) h += '<div class="n-empty">Nenhum aviso ainda. Quando algo for atribuído a você ou mudar nas suas tarefas, aparece aqui.</div>';
+      groups.slice(0, 40).forEach(function (g) {
+        h += '<button class="n-item' + (g.read ? ' read' : ' unread') + '" data-act="n-note" data-id="' + esc(g.n.taskId) + '" data-ids="' + esc(g.ids.join(',')) + '"><b>' + esc(g.n.title || 'Tarefa') + '</b><span class="n-tx">' + esc(g.n.text) + '</span><span class="m">' + esc(A.ago(g.n.at)) + (g.c > 1 ? ' · <span class="pill warn">+' + (g.c - 1) + ' atualizações</span>' : '') + '</span></button>';
+      });
+    }
+    if (tab !== 'mine' && !L.length) h += '<div class="n-empty">' + (tab === 'pend' ? 'Nada esperando por você.' : tab === 'late' ? 'Nenhuma tarefa fora do prazo. 👏' : tab === 'soon' ? 'Nada vencendo nos próximos ' + A.prefs.warnMin + ' min.' : 'Nenhuma tarefa com prazo em andamento.') + '</div>';
     L.forEach(function (x) {
       var t = x[0], d = x[1];
       h += '<button class="n-item" data-act="n-open" data-id="' + esc(t.id) + '"><b>' + esc(t.title) + '</b><span class="pill ' + d.cls + '" style="justify-self:start">' + esc(d.label) + '</span><span class="m">' + esc(t.assignedName || 'Sem responsável') + ' · ' + A.fmtDate(t.date) + (t.pEnd ? ' · até ' + t.pEnd : '') + '</span></button>';
     });
-    h += '</div><div class="notif-f"><button class="btn sm" data-act="n-perm">' + ic('bell') + (A.prefs.browserNotify && window.Notification && Notification.permission === 'granted' ? 'Avisos no navegador: ligados' : 'Ativar avisos no navegador') + '</button><button class="btn sm ghost" data-act="goto-settings">Configurar</button></div></div>';
+    h += '</div><div class="notif-f">' + (tab === 'mine' ? '<button class="btn sm" data-act="n-readall">Marcar todas como lidas</button><button class="btn sm ghost" data-act="n-clear">Limpar lidas</button>' : '') + '<button class="btn sm" data-act="n-perm">' + ic('bell') + (A.prefs.browserNotify && window.Notification && Notification.permission === 'granted' ? 'Avisos no navegador: ligados' : 'Ativar avisos no navegador') + '</button><button class="btn sm ghost" data-act="goto-settings">Configurar</button></div></div>';
     return h;
   };
 

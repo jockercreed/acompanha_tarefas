@@ -593,3 +593,8 @@ input, textarea, [contenteditable=true] { caret-color: auto; }
   .auth-hero > p { font-size: 1em; }
 }
 @media (min-width: 901px) and (max-height: 760px) { .sc-body .c3 { display: none; } }
+
+.n-item.unread { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.n-item.read { opacity: .65; }
+.n-item .n-tx { overflow-wrap: anywhere; font-size: .93em; }
+.notif-tabs { flex-wrap: wrap; }

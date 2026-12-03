@@ -488,6 +488,31 @@ create table if not exists public.push_log (
 alter table public.push_log enable row level security;
 revoke all on public.push_log from anon, authenticated;
 
+-- ===== Avisos por tarefa (sino): cada pessoa só enxerga os próprios =====
+create table if not exists public.notifs (
+  wid uuid not null references public.workspaces(id) on delete cascade,
+  id text not null,
+  uid uuid not null references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  primary key (wid, id)
+);
+create index if not exists notifs_uid_idx on public.notifs (wid, uid, created_at desc);
+alter table public.notifs enable row level security;
+alter table public.notifs replica identity full;
+drop policy if exists notifs_sel on public.notifs;
+drop policy if exists notifs_ins on public.notifs;
+drop policy if exists notifs_upd on public.notifs;
+drop policy if exists notifs_del on public.notifs;
+create policy notifs_sel on public.notifs for select to authenticated using (uid = auth.uid());
+create policy notifs_ins on public.notifs for insert to authenticated with check (wid = public.current_wid()
+  and exists (select 1 from public.profiles p where p.wid = notifs.wid and p.id = notifs.uid));
+create policy notifs_upd on public.notifs for update to authenticated using (uid = auth.uid()) with check (uid = auth.uid());
+create policy notifs_del on public.notifs for delete to authenticated using (uid = auth.uid());
+revoke all on public.notifs from anon;
+grant select, insert, update, delete on public.notifs to authenticated;
+do $$ begin alter publication supabase_realtime add table public.notifs; exception when duplicate_object then null; end $$;
+
 -- ===== Integridade: ninguém fica "fantasma" nos dados =====
 -- Quando um usuário/pessoa some, o que fazer com as tarefas dele:
 --   'keep'   → tarefas ficam sem responsável, com o nome marcado "(excluído)"
@@ -528,6 +553,7 @@ begin
   perform set_config('app.del_ok', 'on', true);
   delete from public.comments where wid = old.wid and task_id = old.id;
   delete from public.attachments where wid = old.wid and task_id = old.id;
+  delete from public.notifs where wid = old.wid and data ->> 'taskId' = old.id;
   perform set_config('app.del_ok', prev, true);
   return old;
 end $$;
@@ -538,9 +564,12 @@ create trigger task_gone after delete on public.tasks for each row execute funct
 create or replace function public.orphan_tasks(w uuid) returns setof text
 language sql stable security definer set search_path = public as $$
   select t.id from public.tasks t
-   where t.wid = w and coalesce(t.data ->> 'assignedTo', '') <> ''
-     and not exists (select 1 from public.profiles p where p.wid = w and p.id::text = t.data ->> 'assignedTo')
-     and not exists (select 1 from public.people pe where pe.wid = w and pe.id = t.data ->> 'assignedTo')
+   where t.wid = w and (
+     (coalesce(t.data ->> 'assignedTo', '') <> ''
+       and not exists (select 1 from public.profiles p where p.wid = w and p.id::text = t.data ->> 'assignedTo')
+       and not exists (select 1 from public.people pe where pe.wid = w and pe.id = t.data ->> 'assignedTo'))
+     or (coalesce(t.data ->> 'assignedTo', '') = ''
+       and (coalesce(t.data ->> 'assignedName', '') like '%(excluído)' or t.data ->> 'assignedName' = 'Ex-funcionário')))
 $$;
 
 create or replace function public.orphans_info() returns jsonb
@@ -565,7 +594,12 @@ begin
   if not public.del_pass_ok(pass) then raise exception 'Senha de exclusão incorreta.'; end if;
   perform set_config('app.del_ok', 'on', true);
   perform set_config('app.orphan_mode', case when mode = 'delete' then 'delete' else 'keep' end, true);
-  for r in select distinct t.data ->> 'assignedTo' as oid from public.tasks t where t.wid = w and t.id in (select public.orphan_tasks(w)) loop
+  if mode = 'delete' then
+    select count(*) into c from public.tasks t where t.wid = w and coalesce(t.data ->> 'assignedTo', '') = '' and t.id in (select public.orphan_tasks(w));
+    n := n + c;
+    delete from public.tasks t where t.wid = w and coalesce(t.data ->> 'assignedTo', '') = '' and t.id in (select public.orphan_tasks(w));
+  end if;
+  for r in select distinct t.data ->> 'assignedTo' as oid from public.tasks t where t.wid = w and coalesce(t.data ->> 'assignedTo', '') <> '' and t.id in (select public.orphan_tasks(w)) loop
     select count(*) into c from public.tasks where wid = w and data ->> 'assignedTo' = r.oid; n := n + c;
     perform public.owner_gone(w, r.oid);
   end loop;
