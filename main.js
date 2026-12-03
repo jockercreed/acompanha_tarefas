@@ -169,6 +169,7 @@
   }
   setInterval(function () { var e = document.getElementById('sc-t1'); if (!e) return; var p = e.textContent.split(':').map(Number), s = p[0] * 3600 + p[1] * 60 + p[2] + 1; e.textContent = [Math.floor(s / 3600) % 100, Math.floor(s % 3600 / 60), s % 60].map(function (n) { return ('0' + n).slice(-2); }).join(':'); }, 1000);
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.id === 'tf-ck-new') { e.preventDefault(); tfCkAdd(); } });
+  function selT(ok) { return S.tasks.filter(function (t) { return S.sel && S.sel[t.id] && (!ok || ok(t)); }); }
   function saveTask(t) { return DB.save(S.wid, 'tasks', t).catch(fail); }
   function saveField(f) { return DB.save(S.wid, 'fields', f).catch(fail); }
 
@@ -923,6 +924,17 @@
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
       case 'push-toggle': A.pushToggle(); break;
+      case 'sel-toggle': S.selMode = !S.selMode; S.sel = {}; render(true); break;
+      case 'sel-all': (S.visIds || []).forEach(function (i) { S.sel[i] = 1; }); render(); break;
+      case 'sel-none': S.sel = {}; render(); break;
+      case 'bk-owner': { var bo = selT(A.canManage); if (!bo.length) { toast('Você não pode alterar essas tarefas.', 'warn'); break; }
+        modal('<h2>Mudar responsável</h2><p class="sub">' + bo.length + ' tarefa(s) serão atribuídas à pessoa escolhida.</p><form data-form="bk-owner-form" novalidate><div class="fld"><label class="lab" for="bk-who">Novo responsável</label><select id="bk-who">' + A.roster().map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.name) + '</option>'; }).join('') + '</select></div><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button type="submit" class="btn primary">Aplicar</button></div></form>'); break; }
+      case 'bk-date': { var bd = selT(A.canManage); if (!bd.length) { toast('Você não pode alterar essas tarefas.', 'warn'); break; }
+        modal('<h2>Mudar a data</h2><p class="sub">' + bd.length + ' tarefa(s) passam para o dia escolhido (os horários continuam).</p><form data-form="bk-date-form" novalidate><div class="fld"><label class="lab" for="bk-day">Nova data</label><input type="date" id="bk-day" value="' + esc(A.today()) + '"></div><div class="foot"><button type="button" class="btn" data-act="m-close">Cancelar</button><button type="submit" class="btn primary">Aplicar</button></div></form>'); break; }
+      case 'bk-done': { var bn = selT(function (t) { return A.canManage(t) && t.status !== 'done'; }); if (!bn.length) { toast('Nenhuma tarefa selecionada pode ser concluída.', 'warn'); break; }
+        ask('Concluir ' + bn.length + ' tarefa(s)?', function () { var tt = now(); bn.forEach(function (t) { closeSeg(t, tt); t.status = 'done'; t.doneAt = tt; delete t.returned; A.logT(t, 'concluiu a tarefa', '(em lote)'); saveTask(t); }); S.sel = {}; render(true); toast(bn.length + ' tarefa(s) concluída(s)'); }, { title: 'Concluir em lote', ok: 'Concluir' }); break; }
+      case 'bk-del': { var bx = selT(A.canDelete); if (!bx.length) { toast('Você não pode excluir essas tarefas.', 'warn'); break; }
+        delGuard('Excluir tarefas', function (pw) { return Promise.all(bx.map(function (t) { return DB.remove(S.wid, 'tasks', t.id, pw); })).then(function () { S.sel = {}; render(true); toast(bx.length + ' tarefa(s) excluída(s)'); }); }, { confirm: 'Excluir ' + bx.length + ' tarefa(s)? Não dá para desfazer.' }); break; }
       case 'h-scope': S.hojeAll = el.getAttribute('data-v') === 'all'; render(true); break;
       case 'h-more': S.hojeMore = !S.hojeMore; render(true); break;
       case 'n-readall': markNotifs((S.notifs || []).map(function (n) { return n.id; })); break;
@@ -1054,6 +1066,18 @@
     var id = f.id || f.getAttribute('data-form');
     if (id === 'auth-form') onAuthSubmit();
     else if (id === 'task-form') submitTask(f);
+    else if (id === 'bk-owner-form') {
+      var wv = $('#bk-who').value, who = A.roster().filter(function (r) { return r.id === wv; })[0]; if (!who) return;
+      var lst = selT(A.canManage); closeModal();
+      lst.forEach(function (t) { var old = t.assignedName || 'ninguém'; t.assignedTo = who.id; t.assignedName = who.name; t.accept = who.id !== S.me.uid && A.rules().requireAccept ? 'pending' : ''; t.refuseReason = ''; A.noNote = true; A.logT(t, 'editou a tarefa', 'responsável: ' + old + ' → ' + who.name + ' (em lote)'); A.noNote = false; saveTask(t); A.tnote(t, 'Tarefa atribuída a você', 'por ' + S.me.name, [who.id]); });
+      S.sel = {}; render(true); toast(lst.length + ' tarefa(s) atribuída(s) a ' + who.name);
+    }
+    else if (id === 'bk-date-form') {
+      var dv = $('#bk-day').value; if (!dv) { toast('Escolha a data.', 'warn'); return; }
+      var ld = selT(A.canManage); closeModal();
+      ld.forEach(function (t) { var old = t.date; t.date = dv; if (t.dateEnd && t.dateEnd < dv) t.dateEnd = dv; A.logT(t, 'editou a tarefa', 'prazo: ' + A.fmtDate(old) + ' → ' + A.fmtDate(dv) + ' (em lote)'); saveTask(t); });
+      S.sel = {}; render(true); toast(ld.length + ' tarefa(s) com nova data');
+    }
     else if (id === 'field-form') submitField(f);
     else if (id === 'person-form') {
       var pid = f.getAttribute('data-id'), pn = $('#pp-name').value.trim(), pe2 = $('#pp-err');
@@ -1136,6 +1160,7 @@
     if (el.hasAttribute && el.hasAttribute('data-ow-all')) { A.$$('#tf-owners [data-ow]').forEach(function (c) { c.checked = el.checked; }); ownCount(); }
     else if (el.hasAttribute && el.hasAttribute('data-ow')) { var all = A.$$('#tf-owners [data-ow]'), ca = $('#tf-owners [data-ow-all]'); if (ca) ca.checked = all.length > 0 && all.every(function (c) { return c.checked; }); ownCount(); }
     if (el.id === 'tf-team') { var os = $('#tf-owner'), cur = os ? os.value : ''; if (os) os.innerHTML = ownerOptions(el.value, cur, ''); var ow = $('#tf-owners'); if (ow) { ow.innerHTML = ownersHtml(el.value, A.$$('#tf-owners [data-ow]:checked').map(function (c) { return c.getAttribute('data-ow'); })); ownCount(); } var tmx = byTeam(el.value), dsx = $('#tf-dept'); if (tmx && tmx.deptId && dsx && !dsx.value) dsx.value = tmx.deptId; }
+    if (el.hasAttribute('data-sel')) { var sid = el.getAttribute('data-sel'); S.sel = S.sel || {}; if (el.checked) S.sel[sid] = 1; else delete S.sel[sid]; render(); return; }
     if (el.id === 'tf-owner') { var ox = A.roster().filter(function (r) { return r.id === el.value; })[0], dsy = $('#tf-dept'); if (ox && ox.dept && dsy && !dsy.value) dsy.value = ox.dept; }
     if (['tf-date', 'tf-de', 'tf-ps', 'tf-pe'].indexOf(el.id) >= 0) { var jr = $('#tf-just-row'), fm = $('#task-form'); if (jr && fm) jr.hidden = fm.getAttribute('data-orig') === [$('#tf-date').value, ($('#tf-de') || $('#tf-date')).value || $('#tf-date').value, ($('#tf-ps') || {}).value || '', ($('#tf-pe') || {}).value || ''].join('|'); }
     if (el.hasAttribute('data-ck')) { var kt = byId(S.detail); if (kt) { var ki = (kt.checklist || []).filter(function (x) { return x.id === el.getAttribute('data-ck'); })[0]; if (ki) { ki.done = el.checked; saveTask(kt); A.tnote(kt, S.me.name + (el.checked ? ' marcou' : ' desmarcou') + ' item do checklist', ki.text.slice(0, 80)); } } }
@@ -1185,6 +1210,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { if ($('#lb')) $('#lb').remove(); else if ($('#modal-root').firstChild) askClose(); else if (S.notifOpen) setNotif(false); }
   });
+  window.addEventListener('beforeunload', function (e) { if (S.me && S.mDirty && $('#modal-root').firstChild) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installEvt = e; if (S.me) render(); });
   window.addEventListener('appinstalled', function () { S.installEvt = null; if (S.me) render(); });
 
@@ -1225,6 +1251,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey || !S.me) return; var t = e.target, tag = (t && t.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || (t && t.isContentEditable) || $('#modal-root').firstChild || $('#cf')) return;
     if (e.key === '/') { var q = $('#t-q'); if (q) { e.preventDefault(); q.focus(); } }
+    else if (e.key === '?') { e.preventDefault(); modal('<h2>Atalhos do teclado</h2><div class="kbd-list"><div><kbd>N</kbd> Nova tarefa</div><div><kbd>/</kbd> Buscar tarefas</div><div><kbd>S</kbd> Selecionar várias tarefas (gestor/supervisor)</div><div><kbd>G</kbd> depois <kbd>H</kbd> Hoje · <kbd>T</kbd> Tarefas · <kbd>D</kbd> Dashboard · <kbd>R</kbd> Relatórios · <kbd>E</kbd> Equipes · <kbd>C</kbd> Configurações</div><div><kbd>Esc</kbd> Fechar / voltar</div><div><kbd>?</kbd> Esta lista</div></div><div class="foot"><button type="button" class="btn" data-act="m-close">Fechar</button></div>'); }
+    else if ((e.key === 's' || e.key === 'S') && S.view === 'tarefas' && (A.isGestor() || A.isSup())) { e.preventDefault(); S.selMode = !S.selMode; S.sel = {}; render(true); }
+    else if (e.key === 'g' || e.key === 'G') { S.gKey = Date.now(); }
+    else if (S.gKey && Date.now() - S.gKey < 1500 && { h: 'hoje', t: 'tarefas', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]) { var gv = { h: 'hoje', t: 'tarefas', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]; S.gKey = 0; if (A.navItems().some(function (n) { return n[0] === gv; })) { e.preventDefault(); gotoView(gv); } }
     else if (e.key === 'n' || e.key === 'N') { var nb = $('.page-h [data-act=new]'); if (nb) { e.preventDefault(); nb.click(); } }
   });
   /* textos que não cabem passam a correr de um lado a outro (sem precisar rolar) */

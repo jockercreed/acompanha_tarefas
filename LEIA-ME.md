@@ -173,3 +173,8 @@ Segurança: só gente logada da mesma empresa consegue avisar colegas; a chave s
 
 ### Tela "Hoje"
 Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (com cronômetro ao vivo), atrasadas, para hoje, pendências (aceite/conferência) e próximos dias, com contadores no topo. Gestor e supervisor alternam entre **Minhas** e **Todas**. Para abrir o sistema nela, escolha "Tela inicial: Hoje" em Configurações.
+
+### Ações em lote e atalhos (gestor/supervisor)
+- Em **Tarefas**, botão **Selecionar** (ou tecla **S**): marque várias tarefas e use a barra inferior para mudar **responsável**, mudar a **data**, **concluir** ou **excluir** de uma vez. O histórico de cada tarefa registra "(em lote)" e o novo responsável é avisado.
+- Atalhos no computador: **N** nova tarefa · **/** buscar · **S** selecionar · **G** depois **H/T/D/R/E/C** para navegar · **?** mostra a lista.
+- Formulários com alterações não salvas pedem um segundo toque em Voltar, e o navegador avisa ao fechar a aba com algo pendente.

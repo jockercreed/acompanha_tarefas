@@ -230,7 +230,7 @@
     var d = A.dl(t, now), st = t.status, can = A.canEdit(t), mgr = A.canManage(t), id = esc(t.id), mine = !!t.assignedTo && t.assignedTo === S.me.uid;
     var pillCls = st === 'running' ? 'run' : st === 'paused' || st === 'review' ? 'warn' : st === 'done' ? 'ok' : '';
     var nCom = S.comments.filter(function (c) { return c.taskId === t.id; }).length, ck = t.checklist || [], ckDone = ck.filter(function (i) { return i.done; }).length;
-    var h = '<article class="card task st-' + st + ' dl-' + d.k + (S.focus === t.id ? ' focus' : '') + '" id="t-' + id + '">';
+    var h = '<article class="card task st-' + st + ' dl-' + d.k + (S.focus === t.id ? ' focus' : '') + (S.selMode && S.sel && S.sel[t.id] ? ' picked' : '') + '" id="t-' + id + '">' + (S.selMode ? '<label class="sel"><input type="checkbox" data-sel="' + id + '"' + (S.sel && S.sel[t.id] ? ' checked' : '') + ' aria-label="Selecionar tarefa"></label>' : '');
     h += '<div class="t-top"><div style="min-width:0"><h3>' + esc(t.title) + '</h3><div class="chips"><span class="pill ' + pillCls + '">' + A.STATUS[st] + '</span>' + (t.teamName ? '<button type="button" class="pill cf lnk" data-act="fl-add" data-k="team" data-v="' + esc(t.teamId || '_none') + '" title="Filtrar por esta equipe">' + ic('team') + ' <b>' + esc(t.teamName) + '</b></button>' : '') + (t.deptName ? '<button type="button" class="pill cf lnk" data-act="fl-add" data-k="dept" data-v="' + esc(t.deptId || '_none') + '" title="Filtrar por este departamento">' + ic('building') + ' <b>' + esc(t.deptName) + '</b></button>' : '');
     if (t.accept === 'pending' && st === 'todo') h += '<span class="pill warn">Aguardando aceite</span>';
     if (t.accept === 'refused' && st === 'todo') h += '<span class="pill bad">Recusada</span>';
@@ -345,6 +345,7 @@
     });
     var chips = [['all', 'Todas'], ['todo', 'A fazer'], ['running', 'Em andamento'], ['paused', 'Pausadas'], ['review', 'Em conferência'], ['done', 'Concluídas'], ['late', 'Fora do prazo']];
     var h = '<div class="chips-row" id="t-chips">' + chips.map(function (c) { return '<button class="chip-btn" data-act="t-status" data-s="' + c[0] + '" aria-pressed="' + (c[0] === 'all' ? !f.length : f.indexOf(c[0]) >= 0) + '">' + c[1] + ' <span class="ct">' + cnt[c[0]] + '</span></button>'; }).join('') + '</div>';
+    S.visIds = list.map(function (t) { return t.id; });
     if (!list.length) {
       h += '<div class="empty"><h3>' + (S.tasks.length ? 'Nada por aqui com esses filtros' : 'Nenhuma tarefa ainda') + '</h3><p>' + (S.tasks.length ? 'Mude o período, a busca ou os filtros.' : 'Crie a primeira tarefa para começar a acompanhar o dia.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + (A.isGestor() && !S.tasks.length ? '<button class="btn" data-act="seed">Carregar exemplos</button>' : '') + '</div></div>';
     } else if (A.adv() && A.prefs.layout === 'board' && !f.length) {
@@ -354,7 +355,7 @@
         return '<section class="b-col"><h3>' + c[1] + ' <span class="ct">' + L.length + '</span></h3>' + (L.length ? L.map(function (t) { return A.taskCard(t, now); }).join('') : '<p class="sub">Nada aqui.</p>') + '</section>';
       }).join('') + '</div>';
     } else h += '<div class="tasks">' + list.map(function (t) { return A.taskCard(t, now); }).join('') + '</div>';
-    return h;
+    return h + A.bulkBar();
   };
   /* ---------- Hoje: o que importa agora ---------- */
   A.hojeHtml = function (now) {
@@ -387,11 +388,20 @@
     if (!B.run.length && !B.late.length && !B.today.length && !B.next.length && !pend.length) h += '<div class="empty"><h3>' + (doneN ? 'Tudo em dia! 🎉' : 'Nada para hoje') + '</h3><p>' + (doneN ? 'Você concluiu ' + doneN + ' tarefa(s) hoje.' : 'Nenhuma tarefa sua para agora.') + '</p><div class="row">' + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '<a class="btn" href="#tarefas">Ver todas as tarefas</a></div></div>';
     return h;
   };
+  A.bulkBar = function () {
+    if (!S.selMode) return '';
+    var n = Object.keys(S.sel || {}).length, dis = n ? '' : ' disabled';
+    return '<div class="bulk" id="bulk-bar" role="toolbar" aria-label="Ações em lote"><b class="bk-n">' + n + (n === 1 ? ' selecionada' : ' selecionadas') + '</b>' +
+      '<button class="btn sm" data-act="sel-all">Todas as visíveis</button>' + (n ? '<button class="btn sm ghost" data-act="sel-none">Limpar</button>' : '') +
+      '<span class="bk-sp"></span><button class="btn sm" data-act="bk-owner"' + dis + '>' + ic('user') + 'Responsável</button><button class="btn sm" data-act="bk-date"' + dis + '>' + ic('today') + 'Data</button>' +
+      '<button class="btn good sm" data-act="bk-done"' + dis + '>' + ic('check') + 'Concluir</button><button class="btn danger sm" data-act="bk-del"' + dis + '>' + ic('trash') + 'Excluir</button></div>';
+  };
   A.tasksHtml = function (now) {
     var per = [['today', 'Hoje'], ['week', '7 dias'], ['month', 'Este mês'], ['all', 'Tudo']];
     return '<div class="page-h"><div><h1>Tarefas</h1><p>O que está sendo feito, por quem, como e por quê.</p></div>' + '<div class="row">' + (A.canView('rotinas') ? '<a class="btn" href="#rotinas">' + ic('repeat') + 'Rotinas</a>' : '') + (A.canCreate() ? '<button class="btn primary" data-act="new">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div></div>' +
       '<div class="toolbar"><div class="search">' + ic('search') + '<input type="search" id="t-q" placeholder="Buscar tarefa, pessoa, tipo…" value="' + esc(S.f.q) + '" aria-label="Buscar"></div>' +
       '<button type="button" class="btn" id="t-flt" data-act="fl-open" aria-expanded="' + !!S.fOpen + '">' + ic('filter') + 'Filtros' + (A.fCount({ who: S.f.who, team: S.f.team, dept: S.f.dept, cf: S.f.cf }) ? ' <span class="ct">' + A.fCount({ who: S.f.who, team: S.f.team, dept: S.f.dept, cf: S.f.cf }) + '</span>' : '') + '</button>' + (A.adv() ? '<div class="seg" id="t-lay"><button data-act="lay" data-v="list" aria-pressed="' + (A.prefs.layout !== 'board') + '">' + ic('tasks') + 'Lista</button><button data-act="lay" data-v="board" aria-pressed="' + (A.prefs.layout === 'board') + '">' + ic('board') + 'Quadro</button></div>' : '') +
+      (A.isGestor() || A.isSup() ? '<button type="button" class="btn" data-act="sel-toggle" aria-pressed="' + !!S.selMode + '">' + ic('check') + (S.selMode ? 'Sair da seleção' : 'Selecionar') + '</button>' : '') +
       '<div class="seg" id="t-per">' + per.map(function (p) { return '<button data-act="t-per" data-p="' + p[0] + '" aria-pressed="' + (S.f.period === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       (S.fOpen ? A.fPanel('f', S.f, false) : '') + A.fChips('f', S.f, false) + '<div id="t-list">' + A.tasksListHtml(now) + '</div>';
   };

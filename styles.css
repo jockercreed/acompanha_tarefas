@@ -612,3 +612,16 @@ input, textarea, [contenteditable=true] { caret-color: auto; }
 .h-pend .n-item { background: var(--surface); border: 1px solid var(--line); }
 @media (max-width: 600px) { .h-stats { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 860px) { .bottom a { min-width: 0; font-size: .66em; } .bottom a svg { width: 1.55em; height: 1.55em; } }
+
+/* ===== Ações em lote ===== */
+.card.task { position: relative; }
+.sel { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.sel input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.card.task.picked { outline: 2px solid var(--accent); }
+.card.task .t-top { }
+html .card.task:has(.sel) .t-top { padding-left: 34px; }
+.bulk { position: sticky; bottom: 10px; z-index: 25; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; padding: 10px 12px; background: var(--surface-solid, var(--surface)); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow, 0 8px 30px rgba(0,0,0,.18)); }
+.bulk .bk-sp { flex: 1; }
+@media (max-width: 860px) { .bulk { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); } }
+.kbd-list { display: grid; gap: 10px; margin: 8px 0 14px; }
+kbd { font: inherit; font-size: .85em; font-weight: 700; padding: 2px 8px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 7px; background: var(--surface2); }
