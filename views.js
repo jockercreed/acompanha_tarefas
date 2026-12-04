@@ -115,12 +115,24 @@
   };
   A.navItems = function () { return NAV.filter(function (n) { return A.canView(n[0]); }); };
   A.chromeHtml = function () {
-    var items = A.navItems();
+    var items = A.navItems(), prim = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, 4), rest = items.filter(function (n) { return prim.indexOf(n) < 0; });
+    var mob = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, 3), inRest = rest.some(function (n) { return n[0] === S.view; }), inMob = mob.some(function (n) { return n[0] === S.view; });
+    var link = function (n, lab) { return '<a class="tab" href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + lab + '</a>'; };
     return {
-      tabs: items.map(function (n) { return '<a class="tab" href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + (n[0] === 'config' ? 'Configurações' : n[1]) + '</a>'; }).join(''),
-      bottom: items.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + n[1] + '</a>'; }).join(''),
+      tabs: prim.map(function (n) { return link(n, n[1]); }).join('') + '<button type="button" class="tab more" data-act="menu" aria-haspopup="true" aria-expanded="' + !!S.menuOpen + '"' + (inRest ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Mais' + ic('chev') + '</button>',
+      bottom: mob.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + n[1] + '</a>'; }).join('') + '<button type="button" data-act="menu" aria-expanded="' + !!S.menuOpen + '"' + (!inMob ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Menu</button>',
       brand: (S.ws.logo ? '<img src="' + esc(A.safeImg(S.ws.logo)) + '" alt="">' : '<span class="logo">' + ic('tasks') + '</span>') + '<span class="nm">' + esc(S.ws.name || A.appName) + '</span>'
     };
+  };
+  /* Gaveta de navegação: dropdown no computador, folha que sobe no celular */
+  A.menuHtml = function () {
+    if (!S.menuOpen) return '';
+    var items = A.navItems(), prim = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, A.mobileNav ? 3 : 4);
+    var big = window.matchMedia && matchMedia('(max-width: 860px)').matches, list = big ? items : items.filter(function (n) { return n[0] === 'config' || items.filter(function (m) { return m[0] !== 'config'; }).slice(0, 4).indexOf(n) < 0; });
+    var h = '<div class="menu-back" data-act="menu-close"></div><div class="menu-panel" role="dialog" aria-label="Menu"><div class="menu-h"><div class="menu-me"><span class="av">' + (A.photoOf(S.me.uid) ? '<img src="' + esc(A.safeImg(A.photoOf(S.me.uid))) + '" alt="">' : esc((S.me.name || '?').charAt(0).toUpperCase())) + '</span><div><b>' + esc(S.me.name || '') + '</b><small>' + esc((S.ws.name || '') + (S.me.role === 'gestor' ? ' · gestor' : S.me.role === 'supervisor' ? ' · supervisor' : '')) + '</small></div></div><button class="icon-btn" data-act="menu-close" aria-label="Recolher menu">' + ic('x') + '</button></div><div class="menu-grid">' +
+      list.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + '<span>' + (n[0] === 'config' ? 'Configurações' : n[1]) + '</span></a>'; }).join('') + '</div>' +
+      '<div class="menu-f">' + (S.installEvt ? '<button class="btn sm" data-act="install">Instalar app</button>' : '') + '<button class="btn sm" data-act="theme">' + ic(A.isDark() ? 'sun' : 'moon') + (A.isDark() ? 'Tema claro' : 'Tema escuro') + '</button><button class="btn sm" data-act="logout">' + ic('logout') + 'Sair</button></div></div>';
+    return h;
   };
 
   /* ---------- Alertas (usado pelo sino e pelos avisos) ---------- */

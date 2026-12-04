@@ -264,8 +264,8 @@
     return {
       init: function () {
         var cdn = function () { return loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js'); };
-        // usa a cópia do próprio site (vendor/supabase.js) quando existir: evita bloqueio de rastreamento do navegador; senão, CDN
-        var p = window.supabase && window.supabase.createClient ? Promise.resolve() : loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn);
+        // usa a cópia do próprio site (vendor/supabase.js) só se supabase-config.js tiver SUPABASE_LOCAL = true: evita bloqueio de rastreamento do navegador; senão, CDN
+        var p = window.supabase && window.supabase.createClient ? Promise.resolve() : (window.SUPABASE_LOCAL ? loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn) : cdn());
         return p.then(function () {
           sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
         });

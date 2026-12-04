@@ -297,7 +297,7 @@
   function renderChrome() {
     var c = A.chromeHtml(), al = A.alerts(now());
     var setH = function (el, h) { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
-    setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand);
+    setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand); setH($('#menu-root'), A.menuHtml());
     var nLate = al.late.length, nSoon = al.soon.length, n = nLate + nSoon + A.pending().length + A.unreadN();
     setH($('#bell-btn'), ic('bell') + (n ? '<span class="badge' + (nLate ? '' : ' soft') + '">' + (n > 99 ? '99+' : n) + '</span>' : ''));
     $('#bell-btn').setAttribute('aria-label', 'Notificações' + (n ? ' (' + n + ' pendentes)' : ''));
@@ -337,7 +337,7 @@
   function route(full) {
     var h = (location.hash || '').slice(1), ok = A.navItems().map(function (n) { return n[0]; }); if (A.canView('rotinas')) ok.push('rotinas');
     if (ok.indexOf(h) < 0) h = ok.indexOf(A.prefs.startView) >= 0 ? A.prefs.startView : 'tarefas';
-    S.view = h; S.confirmDel = null; render(true); if (full !== 'keep') window.scrollTo(0, 0);
+    S.view = h; S.confirmDel = null; S.menuOpen = false; render(true); if (full !== 'keep') window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', function () { if (S.me && shown) route(); });
 
@@ -932,7 +932,9 @@
       case 'auth-mode': S.authMode = el.getAttribute('data-m'); S.authType = null; showAuth(); break;
       case 'auth-type': S.authType = el.getAttribute('data-t') || null; showAuth(); break;
       case 'theme': A.savePrefs({ theme: A.isDark() ? 'light' : 'dark' }); render(); break;
-      case 'bell': setNotif(!S.notifOpen); break;
+      case 'menu': S.menuOpen = !S.menuOpen; if (S.menuOpen) setNotif(false); renderChrome(); break;
+      case 'menu-close': S.menuOpen = false; renderChrome(); break;
+      case 'bell': S.menuOpen = false; setNotif(!S.notifOpen); break;
       case 'n-tab': S.notifTab = el.getAttribute('data-t'); setNotif(true); break;
       case 'n-perm': askPerm(); break;
       case 'push-toggle': A.pushToggle(); break;
@@ -1234,7 +1236,7 @@
     if (el.type === 'color' && el.hasAttribute('data-pref')) { var o = {}; o[el.getAttribute('data-pref')] = el.value; A.savePrefs(o); renderChrome(); }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { if ($('#lb')) $('#lb').remove(); else if ($('#modal-root').firstChild) askClose(); else if (S.notifOpen) setNotif(false); }
+    if (e.key === 'Escape') { if (S.menuOpen) { S.menuOpen = false; renderChrome(); } else if ($('#lb')) $('#lb').remove(); else if ($('#modal-root').firstChild) askClose(); else if (S.notifOpen) setNotif(false); }
   });
   window.addEventListener('beforeunload', function (e) { if (S.me && S.mDirty && $('#modal-root').firstChild) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installEvt = e; if (S.me) render(); });

@@ -189,5 +189,8 @@ Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (c
 - **Agenda** (nova aba): visão Dia, Semana e Mês; toque em horário vazio para criar tarefa já com data e hora; toque na tarefa para abrir. Atalho: `g` depois `a`.
 - **Fila offline**: sem internet, criar/editar/iniciar/concluir tarefas continua funcionando; as alterações ficam guardadas no aparelho (aviso no topo) e são enviadas sozinhas quando a conexão volta. Vale para tarefas e comentários; fotos/anexos, usuários e configurações precisam de internet.
 - **E-mail na hora**: botão E-mail nos Detalhes da tarefa e em Relatórios; abre o seu app de e-mail com o texto pronto (sem servidor e sem custo).
-- **Avisos "Tracking Prevention" no F12**: rode `node baixar-supabase.js` uma vez dentro da pasta do projeto e faça commit do arquivo `vendor/supabase.js`. O sistema passa a usar essa cópia (se o arquivo não existir, continua usando a CDN como antes).
+- **Avisos "Tracking Prevention" no F12**: rode `node baixar-supabase.js` uma vez dentro da pasta do projeto, faça commit do arquivo `vendor/supabase.js` e coloque `window.SUPABASE_LOCAL = true;` no seu `supabase-config.js`. Só então o sistema usa essa cópia (sem a flag continua usando a CDN, e não gera erro 404 no console).
 - O aviso "Banner not shown: beforeinstallpromptevent.preventDefault()" é só informativo do Chrome (o botão "Instalar app" do sistema substitui o banner). As linhas `[WOW]`/`index.iife.js` vêm de uma extensão do seu navegador, não do sistema.
+
+### Menu em gaveta
+No computador ficam à vista Hoje, Tarefas, Agenda e Dashboard; o resto (Relatórios, Equipes, Campos, Configurações) está em **Mais ▾**. No celular a barra de baixo tem 3 atalhos + **Menu**, que abre uma folha com todas as telas, tema, instalar app e sair; toque fora, no X ou em Esc para recolher.

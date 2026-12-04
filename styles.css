@@ -689,3 +689,48 @@ kbd { font: inherit; font-size: .85em; font-weight: 700; padding: 2px 8px; borde
 #main .t-top > .timer small, #main .t-top > .timer span { overflow-wrap: normal; }
 .t-top > div:first-child { flex: 1 1 0; min-width: 0; }
 @media (max-width: 480px) { .timer { font-size: 1.15em; } .timer.tl { font-size: .95em; } }
+
+/* ---------- Navegação em gaveta ---------- */
+.tab.more { font: inherit; font-weight: 600; background: none; border: 0; cursor: pointer; }
+.tab.more svg:last-child { width: 14px; height: 14px; opacity: .8; transition: transform .18s; }
+.tab.more[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.tabs { margin-left: 8px; flex-wrap: nowrap; min-width: 0; }
+.tab { white-space: nowrap; padding: 8px 11px; }
+.avatar { flex: none; aspect-ratio: 1; }
+.top .icon-btn, .top .btn { flex: none; }
+#menu-root:empty { display: none; }
+.menu-back { position: fixed; inset: 0; z-index: 64; background: rgba(0, 0, 0, .28); animation: mfade .15s ease-out; }
+.menu-panel { position: fixed; z-index: 65; background: var(--surface-solid, var(--surface)); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0, 0, 0, .28); display: grid; gap: 12px; padding: 14px; }
+.menu-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.menu-me { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.menu-me .av { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; flex: none; overflow: hidden; }
+.menu-me .av img { width: 100%; height: 100%; object-fit: cover; }
+.menu-me b, .menu-me small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.menu-me small { color: var(--muted); }
+.menu-panel .icon-btn { color: var(--fg); }
+.menu-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.menu-grid a { display: grid; justify-items: center; gap: 5px; padding: 12px 6px; border-radius: 12px; text-decoration: none; color: var(--fg); background: var(--surface2); font-weight: 600; font-size: .86em; text-align: center; min-width: 0; }
+.menu-grid a svg { width: 1.5em; height: 1.5em; color: var(--accent-ink); }
+.menu-grid a[aria-current=page] { background: var(--accent-soft); color: var(--accent-ink); }
+.menu-f { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+@keyframes mfade { from { opacity: 0; } }
+@keyframes mup { from { transform: translateY(24px); opacity: 0; } }
+@media (min-width: 861px) {
+  .menu-back { background: transparent; }
+  .menu-panel { top: calc(58px + env(safe-area-inset-top, 0px)); right: max(14px, calc((100vw - 1180px) / 2 + 14px)); width: 360px; border-radius: 16px; animation: mfade .12s ease-out; }
+  .menu-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 860px) {
+  .menu-panel { left: 0; right: 0; bottom: 0; border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); animation: mup .2s ease-out; max-height: 80vh; overflow-y: auto; }
+  .menu-panel::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line); justify-self: center; margin: -4px 0 -2px; }
+  .menu-grid { grid-template-columns: repeat(3, 1fr); }
+  .bottom a, .bottom button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; text-decoration: none; color: var(--muted); font: inherit; font-size: .72em; font-weight: 600; border-radius: 10px; background: none; border: 0; cursor: pointer; min-width: 0; }
+  .bottom button svg { width: 1.6em; height: 1.6em; }
+  .bottom button[aria-current=page], .bottom button[aria-expanded=true] { color: var(--accent-ink); background: var(--accent-soft); }
+  .top-in { min-height: 50px; gap: 6px; }
+  .brand { font-size: 1em; gap: 8px; } .brand img, .brand .logo { width: 28px; height: 28px; }
+  .brand span.nm { max-width: 38vw; }
+  #install-btn { display: none; }
+  .avatar { width: 30px; height: 30px; font-size: .85em; }
+  .top .icon-btn { width: 36px; height: 36px; }
+}
