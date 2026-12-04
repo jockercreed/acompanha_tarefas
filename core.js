@@ -37,6 +37,8 @@
     back: '<path d="M15 18l-6-6 6-6"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    cal: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4M16 2v4M8 14h2M14 14h2M8 18h2M14 18h2"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/>',
     today: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4M16 2v4"/><circle cx="12" cy="15.5" r="2"/>',
     tasks: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
     dash: '<path d="M3 3v18h18M7 15v3M12 9v9M17 5v13"/>',
@@ -75,11 +77,11 @@
     ms = Math.max(0, Math.round(ms / 1000));
     var h = Math.floor(ms / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60, f = A.prefs && A.prefs.timeFmt;
     if (h >= 24 && (f === 'full' || f === 'both')) { // mostra em dias conforme a preferência
-      var d = Math.floor(h / 24), hh = h % 24, long = d + (d === 1 ? ' dia ' : ' dias ') + hh + ' h ' + m + ' min';
+      var d = Math.floor(h / 24), hh = h % 24, long = d + (d === 1 ? '\u00A0dia ' : '\u00A0dias ') + hh + '\u00A0h ' + m + '\u00A0min';
       return f === 'both' ? long + ' (' + h + 'h ' + pad(m) + 'm)' : long;
     }
     if (h) return h + 'h ' + pad(m) + 'm';
-    if (m) return m + ' min';
+    if (m) return m + '\u00A0min';
     return s + 's';
   };
   /* Cronômetro: formato escolhido em Configurações — relógio (99:15:42), por extenso (4 dias 3 h 15 min 42 s) ou os dois */
@@ -88,10 +90,10 @@
     var clock = pad(Math.floor(ms / 3600)) + ':' + pad(Math.floor(ms % 3600 / 60)) + ':' + pad(ms % 60), f = A.prefs && A.prefs.timeFmt;
     if (f !== 'full' && f !== 'both') return clock;
     var d = Math.floor(ms / 86400), h = Math.floor(ms % 86400 / 3600), m = Math.floor(ms % 3600 / 60), s = ms % 60, p = [];
-    if (d) p.push(d + (d === 1 ? ' dia' : ' dias'));
-    if (d || h) p.push(h + ' h');
-    if (d || h || m) p.push(m + ' min');
-    p.push(s + ' s');
+    if (d) p.push(d + (d === 1 ? '\u00A0dia' : '\u00A0dias'));
+    if (d || h) p.push(h + '\u00A0h');
+    if (d || h || m) p.push(m + '\u00A0min');
+    p.push(s + '\u00A0s');
     return p.join(' ') + (f === 'both' ? ' (' + clock + ')' : '');
   };
   /* Anexos: tipos de arquivo aceitos (lista fechada: nada executável/HTML) e limites */

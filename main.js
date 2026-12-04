@@ -316,9 +316,10 @@
     if (S.view === 'tarefas' && !full && $('#t-list')) {
       var od = openDetails(), lh = A.tasksListHtml(t); if ($('#t-list')._h !== lh) { $('#t-list').innerHTML = lh; $('#t-list')._h = lh; } main._h = null; reopenDetails(od); return;
     }
-    var od2 = openDetails(), html;
+    var od2 = openDetails(), html, agb = $('#ag-body'), ags = agb ? agb.scrollTop : null;
     if (S.view === 'tarefas') html = A.tasksHtml(t);
     else if (S.view === 'hoje') html = A.hojeHtml(t);
+    else if (S.view === 'agenda') html = A.agendaHtml(t);
     else if (S.view === 'dashboard') html = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
     else if (S.view === 'relatorios') html = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
     else if (S.view === 'rotinas') html = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
@@ -327,6 +328,7 @@
     else html = A.settingsHtml();
     if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (same && !full) window.scrollTo(0, sy); }
     reopenDetails(od2);
+    if (S.view === 'agenda') { var nb = $('#ag-body'); if (nb) { if (ags != null && main._ag) nb.scrollTop = ags; else { var nn = new Date(); nb.scrollTop = Math.max(0, (S.ag.mode !== 'month' ? (nn.getHours() - 1) * 56 : 0)); } main._ag = 1; } } else main._ag = 0;
     if (S.view === 'config' && DB.pushReady) A.pushRefresh();
     try { var sl = window.getSelection(); if (sl && sl.isCollapsed && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) sl.removeAllRanges(); } catch (e) { } // some navegadores mostram um cursor “|” solto no texto
     if (fid && $('#' + fid) && ae.tagName !== 'BODY') { var n = $('#' + fid); n.focus(); try { if (ss != null) n.setSelectionRange(ss, ss); } catch (e) { } }
@@ -374,7 +376,7 @@
       var task = byId(el.getAttribute('data-id')); if (!task) return;
       el.textContent = el.getAttribute('data-live') === 'w' ? A.fmtClock(A.worked(task, t)) : A.fmtDur(A.paused(task, t) - A.pausedBefore(task, t));
     });
-    if (tick % 30 === 0 && !$('#modal-root').firstChild && (S.view === 'tarefas' || S.view === 'dashboard' || S.view === 'hoje')) render();
+    if (tick % 30 === 0 && !$('#modal-root').firstChild && (S.view === 'tarefas' || S.view === 'dashboard' || S.view === 'hoje' || S.view === 'agenda')) render();
   }, 1000);
 
   /* ================= Ações de tarefa ================= */
@@ -430,8 +432,14 @@
     }
     var h = gest || A.isSup() ? '<option value="">— Sem responsável —</option>' : '', found = false;
     if (!gest && A.isSup() && !list.some(function (r) { return r.id === S.me.uid; })) list.unshift({ id: S.me.uid, name: S.me.name, login: true });
-    list.forEach(function (r) { if (r.id === selected) found = true; h += '<option value="' + esc(r.id) + '"' + (r.id === selected ? ' selected' : '') + '>' + esc(r.name) + (r.login ? '' : ' (sem login)') + '</option>'; });
-    if (selected && !found && fallbackName && !tm) h += '<option value="' + esc(selected) + '" selected>' + esc(fallbackName) + '</option>';
+    var opt = function (r) { if (r.id === selected) found = true; return '<option value="' + esc(r.id) + '"' + (r.id === selected ? ' selected' : '') + '>' + esc(r.name) + (r.login ? '' : ' (sem login)') + '</option>'; };
+    list.forEach(function (r) { h += opt(r); });
+    if (tm && (tm.memberIds || []).length && (gest || A.isSup())) { // quem está fora da equipe também pode ser escolhido (tarefas antigas, trocas)
+      var inList = {}; list.forEach(function (r) { inList[r.id] = 1; });
+      var rest = A.roster().filter(function (r) { return !inList[r.id] && (gest || !A.myDept() || r.dept === A.myDept() || r.id === selected); });
+      if (rest.length) h += '<optgroup label="Fora desta equipe">' + rest.map(opt).join('') + '</optgroup>';
+    }
+    if (selected && !found) h += '<option value="' + esc(selected) + '" selected>' + esc(fallbackName || 'Responsável atual') + '</option>';
     return h;
   }
   function personForm(p) {
@@ -468,9 +476,9 @@
     else h += '<input type="' + (f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') + '" id="' + id + '" data-cf="' + esc(f.id) + '" value="' + esc(v == null ? '' : v) + '"' + (f.type === 'number' ? ' step="any" inputmode="decimal"' : '') + '>';
     return h + '</div>';
   }
-  function taskForm(t, mode) {
+  function taskForm(t, mode, pre) {
     var edit = mode === 'edit', title = edit ? 'Editar tarefa' : mode === 'dup' ? 'Duplicar tarefa' : 'Nova tarefa';
-    var date = edit || mode === 'dup' && false ? t.date : (t && mode === 'dup' ? A.today() : A.today());
+    var date = edit ? t.date : (pre && /^\d{4}-\d\d-\d\d$/.test(pre.date || '') ? pre.date : A.today());
     var owner = t ? t.assignedTo : S.me.uid, teamId = t ? t.teamId || '' : '';
     var h = '<h2>' + title + '</h2><form id="task-form" data-mode="' + mode + '" data-id="' + (edit ? esc(t.id) : '') + '" data-orig="' + (edit ? esc([t.date, t.dateEnd || t.date, t.pStart || '', t.pEnd || ''].join('|')) : '') + '" novalidate style="margin-top:10px">' + tfTabsHtml() + '<div class="grid2" data-tp="g">';
     tfCk = (t && (edit || mode === 'dup') ? t.checklist || [] : []).map(function (x) { return { id: edit ? x.id : A.newId(), text: x.text, done: edit ? !!x.done : false }; }); tfFiles = [];
@@ -487,9 +495,9 @@
       return '<div class="fld">' + lab('tf-owner', L('owner', 'Responsável'), 'Pessoa que vai executar. Pode ser alguém com login ou uma pessoa cadastrada sem login (aba Equipes).', RQ('owner')) + '<select id="tf-owner">' + ownerOptions(teamId, owner, t && t.assignedName) + '</select></div>';
     };
     B.date = function () { return '<div class="fld">' + lab('tf-date', L('date', 'Data de início'), 'Dia em que a atividade começa. Os relatórios usam esta data para agrupar por dia e mês.', RQ('date')) + '<input type="date" id="tf-date" value="' + date + '"' + dAttr() + '></div>'; };
-    B.ps = function () { return '<div class="fld">' + lab('tf-ps', L('ps', 'Início previsto'), 'Horário em que deveria começar. Se passar disso sem iniciar, a tarefa aparece como “início atrasado”.', RQ('ps')) + '<input type="time" id="tf-ps" value="' + esc(t ? t.pStart || '' : '') + '"></div>'; };
+    B.ps = function () { return '<div class="fld">' + lab('tf-ps', L('ps', 'Início previsto'), 'Horário em que deveria começar. Se passar disso sem iniciar, a tarefa aparece como “início atrasado”.', RQ('ps')) + '<input type="time" id="tf-ps" value="' + esc(t ? t.pStart || '' : pre && pre.ps || '') + '"></div>'; };
     B.de = function () { return '<div class="fld">' + lab('tf-de', L('de', 'Data do prazo'), 'Dia em que a tarefa precisa estar pronta. Se a tarefa termina no mesmo dia em que começa, deixe igual à data de início.', RQ('de')) + '<input type="date" id="tf-de" value="' + dEnd + '" min="' + date + '" data-auto="' + (dEnd === date ? '1' : '0') + '"></div>'; };
-    B.pe = function () { return '<div class="fld">' + lab('tf-pe', L('pe', 'Término previsto (hora)'), 'Horário limite no dia do prazo. Depois dele, a tarefa entra em “fora do prazo” e avisa no sino.', RQ('pe')) + '<input type="time" id="tf-pe" value="' + esc(t ? t.pEnd || '' : '') + '"></div>'; };
+    B.pe = function () { return '<div class="fld">' + lab('tf-pe', L('pe', 'Término previsto (hora)'), 'Horário limite no dia do prazo. Depois dele, a tarefa entra em “fora do prazo” e avisa no sino.', RQ('pe')) + '<input type="time" id="tf-pe" value="' + esc(t ? t.pEnd || '' : pre && pre.pe || '') + '"></div>'; };
     B.dept = function () { if (!(A.isGestor() && A.deptsOn())) return ''; var dsel = t ? t.deptId || '' : ''; return '<div class="fld span2">' + lab('tf-dept', L('dept', 'Departamento'), 'Setor ao qual a tarefa pertence. Quem é supervisor desse departamento acompanha a tarefa. Pode ficar vazio.', RQ('dept')) + '<select id="tf-dept"><option value="">— Nenhum —</option>' + S.departments.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === dsel ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></div>'; };
     FC.order.forEach(function (k) {
       var f = fById(k);
@@ -939,6 +947,15 @@
         ask('Concluir ' + bn.length + ' tarefa(s)?', function () { var tt = now(); bn.forEach(function (t) { closeSeg(t, tt); t.status = 'done'; t.doneAt = tt; delete t.returned; A.logT(t, 'concluiu a tarefa', '(em lote)'); saveTask(t); }); S.sel = {}; render(true); toast(bn.length + ' tarefa(s) concluída(s)'); }, { title: 'Concluir em lote', ok: 'Concluir' }); break; }
       case 'bk-del': { var bx = selT(A.canDelete); if (!bx.length) { toast('Você não pode excluir essas tarefas.', 'warn'); break; }
         delGuard('Excluir tarefas', function (pw) { return Promise.all(bx.map(function (t) { return DB.remove(S.wid, 'tasks', t.id, pw); })).then(function () { S.sel = {}; render(true); toast(bx.length + ' tarefa(s) excluída(s)'); }); }, { confirm: 'Excluir ' + bx.length + ' tarefa(s)? Não dá para desfazer.' }); break; }
+      case 'ag-mode': S.ag.mode = el.getAttribute('data-v'); render(true); break;
+      case 'ag-prev': A.agShift(-1); render(true); break;
+      case 'ag-next': A.agShift(1); render(true); break;
+      case 'ag-today': S.ag.day = A.today(); render(true); break;
+      case 'ag-mine': S.ag.mine = el.getAttribute('data-v') === '1'; render(true); break;
+      case 'ag-go-day': S.ag.day = el.getAttribute('data-date'); S.ag.mode = 'day'; render(true); break;
+      case 'ag-new': { if (!A.canCreate()) break; var agd = el.getAttribute('data-date'), agh = el.getAttribute('data-h'), pre = { date: agd };
+        if (agh != null && agh !== '') { var hh = +agh; pre.ps = ('0' + hh).slice(-2) + ':00'; pre.pe = ('0' + Math.min(23, hh + 1)).slice(-2) + (hh >= 23 ? ':59' : ':00'); }
+        taskForm(null, 'new', pre); break; }
       case 'h-scope': S.hojeAll = el.getAttribute('data-v') === 'all'; render(true); break;
       case 'h-more': S.hojeMore = !S.hojeMore; render(true); break;
       case 'n-readall': markNotifs((S.notifs || []).map(function (n) { return n.id; })); break;
@@ -1011,6 +1028,11 @@
       case 't-per': S.f.period = el.getAttribute('data-p'); render(true); break;
       case 'd-per': S.dash.period = el.getAttribute('data-p'); render(true); break;
       case 'xlsx': toast('Arquivo gerado: ' + A.exportXlsx(A.repTasks(), S.fields, S.rep.group, S.ws.name)); break;
+      case 'mail-task': if (t) { location.href = A.mailHref('Tarefa: ' + t.title, A.mailTaskText(t)); } break;
+      case 'mail-rep': { var rt = A.repTasks(), cnt = {}; rt.forEach(function (x) { cnt[A.STATUS[x.status]] = (cnt[A.STATUS[x.status]] || 0) + 1; });
+        var tot = rt.reduce(function (a, x) { return a + A.worked(x, now()); }, 0), lines = ['Relatório — ' + (S.ws.name || A.appName), 'Tarefas: ' + rt.length + ' · Tempo trabalhado: ' + A.fmtDur(tot), Object.keys(cnt).map(function (k) { return k + ': ' + cnt[k]; }).join(' · '), ''];
+        rt.slice(0, 25).forEach(function (x) { lines.push('• ' + A.fmtDate(x.date) + ' — ' + x.title + ' (' + (x.assignedName || 'sem responsável') + ', ' + A.STATUS[x.status] + ')'); }); if (rt.length > 25) lines.push('… e mais ' + (rt.length - 25) + ' (veja o Excel).');
+        location.href = A.mailHref('Relatório ' + (S.ws.name || A.appName), lines.join('\n').replace(/\u00A0/g, ' ')); break; }
       case 'xlsx-all': toast('Arquivo gerado: ' + A.exportXlsx(S.tasks, S.fields, 'owner', S.ws.name)); break;
       case 'csv': A.exportCsv(A.repTasks(), S.fields); break;
       case 'seed': ask('Criar tarefas de exemplo para conhecer o sistema?', function () { seedExamples(); }, { title: 'Carregar exemplos', ok: 'Carregar' }); break;
@@ -1246,11 +1268,14 @@
   ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function (ev) { window.addEventListener(ev, idleReset, { passive: true, capture: true }); });
   setInterval(idleReset, 30000);
   function offlineBar() {
-    var b = document.getElementById('offline-bar');
-    if (navigator.onLine === false) { if (!b) { b = document.createElement('div'); b.id = 'offline-bar'; b.setAttribute('role', 'status'); b.textContent = 'Sem internet. Você pode olhar, mas só salvamos quando a conexão voltar.'; document.body.appendChild(b); } }
+    var b = document.getElementById('offline-bar'), n = DB.pending ? DB.pending() : 0, off = navigator.onLine === false, msg = '';
+    if (off) msg = 'Sem internet. ' + (DB.pending ? 'O que você fizer fica guardado neste aparelho e é enviado quando a conexão voltar.' : 'Você pode olhar, mas só salvamos quando a conexão voltar.') + (n ? ' (' + n + ' alteração' + (n > 1 ? 'ões' : '') + ' aguardando)' : '');
+    else if (n) msg = 'Enviando ' + n + ' alteração' + (n > 1 ? 'ões' : '') + ' guardada' + (n > 1 ? 's' : '') + '…';
+    if (msg) { if (!b) { b = document.createElement('div'); b.id = 'offline-bar'; b.setAttribute('role', 'status'); document.body.appendChild(b); } if (b.textContent !== msg) b.textContent = msg; }
     else if (b) b.remove();
   }
   window.addEventListener('online', function () { offlineBar(); toast('Conexão restabelecida'); }); window.addEventListener('offline', offlineBar); offlineBar();
+  window.addEventListener('ft-queue', function (e) { var d = e.detail || {}; offlineBar(); if (d.sent) toast(d.sent + ' alteração' + (d.sent > 1 ? 'ões enviadas' : ' enviada') + ' com sucesso'); if (d.failed) toast(d.failed + ' alteração' + (d.failed > 1 ? 'ões' : '') + ' não pôde ser enviada (sem permissão ou já excluída)', 'warn'); });
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || !S.me) return; var t = e.target, tag = (t && t.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || (t && t.isContentEditable) || $('#modal-root').firstChild || $('#cf')) return;
@@ -1258,7 +1283,7 @@
     else if (e.key === '?') { e.preventDefault(); modal('<h2>Atalhos do teclado</h2><div class="kbd-list"><div><kbd>N</kbd> Nova tarefa</div><div><kbd>/</kbd> Buscar tarefas</div><div><kbd>S</kbd> Selecionar várias tarefas (gestor/supervisor)</div><div><kbd>G</kbd> depois <kbd>H</kbd> Hoje · <kbd>T</kbd> Tarefas · <kbd>D</kbd> Dashboard · <kbd>R</kbd> Relatórios · <kbd>E</kbd> Equipes · <kbd>C</kbd> Configurações</div><div><kbd>Esc</kbd> Fechar / voltar</div><div><kbd>?</kbd> Esta lista</div></div><div class="foot"><button type="button" class="btn" data-act="m-close">Fechar</button></div>'); }
     else if ((e.key === 's' || e.key === 'S') && S.view === 'tarefas' && (A.isGestor() || A.isSup())) { e.preventDefault(); S.selMode = !S.selMode; S.sel = {}; render(true); }
     else if (e.key === 'g' || e.key === 'G') { S.gKey = Date.now(); }
-    else if (S.gKey && Date.now() - S.gKey < 1500 && { h: 'hoje', t: 'tarefas', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]) { var gv = { h: 'hoje', t: 'tarefas', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]; S.gKey = 0; if (A.navItems().some(function (n) { return n[0] === gv; })) { e.preventDefault(); gotoView(gv); } }
+    else if (S.gKey && Date.now() - S.gKey < 1500 && { h: 'hoje', t: 'tarefas', a: 'agenda', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]) { var gv = { h: 'hoje', t: 'tarefas', a: 'agenda', d: 'dashboard', r: 'relatorios', e: 'equipes', c: 'config' }[e.key.toLowerCase()]; S.gKey = 0; if (A.navItems().some(function (n) { return n[0] === gv; })) { e.preventDefault(); gotoView(gv); } }
     else if (e.key === 'n' || e.key === 'N') { var nb = $('.page-h [data-act=new]'); if (nb) { e.preventDefault(); nb.click(); } }
   });
   /* textos que não cabem passam a correr de um lado a outro (sem precisar rolar) */

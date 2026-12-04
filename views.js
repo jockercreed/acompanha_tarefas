@@ -104,7 +104,7 @@
   };
 
   /* ---------- Cabeçalho / navegação ---------- */
-  var NAV = [['hoje', 'Hoje', 'today'], ['tarefas', 'Tarefas', 'tasks'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
+  var NAV = [['hoje', 'Hoje', 'today'], ['tarefas', 'Tarefas', 'tasks'], ['agenda', 'Agenda', 'cal'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
   A.canView = function (v) {
     if (v === 'dashboard') return A.isGestor() || A.isSup() || !!A.rules().empDash;
     if (v === 'relatorios') return A.isGestor() || A.isSup() || !!A.rules().empReports;
@@ -318,9 +318,21 @@
         (a.by === S.me.uid || A.canManage(t) ? '<button type="button" class="x" data-act="att-del" data-id="' + esc(a.id) + '" aria-label="Apagar foto">' + ic('x') + '</button>' : '') + '</div>';
     }).join('') + '</div>' : '');
   };
+  /* E-mail na hora (opcional): abre o app de e-mail da pessoa já com o texto pronto — sem servidor, sem custo */
+  A.mailTaskText = function (t) {
+    var now = Date.now(), L = ['Tarefa: ' + t.title, 'Situação: ' + A.STATUS[t.status] + (A.dl(t, now).label ? ' — ' + A.dl(t, now).label : ''), 'Responsável: ' + (t.assignedName || '—')];
+    if (t.teamName) L.push('Equipe: ' + t.teamName); if (t.deptName) L.push('Departamento: ' + t.deptName);
+    L.push('Data: ' + A.fmtDate(t.date) + (t.dateEnd && t.dateEnd !== t.date ? ' até ' + A.fmtDate(t.dateEnd) : '') + (t.pStart ? ' · ' + t.pStart + (t.pEnd ? '–' + t.pEnd : '') : ''));
+    if (A.worked(t, now)) L.push('Tempo trabalhado: ' + A.fmtDur(A.worked(t, now)));
+    if (t.why) L.push('', 'Por quê: ' + t.why); if (t.how) L.push('Como: ' + t.how); if (t.result) L.push('Resultado: ' + t.result);
+    var ck = t.checklist || []; if (ck.length) L.push('', 'Checklist (' + ck.filter(function (i) { return i.done; }).length + '/' + ck.length + '):'), ck.slice(0, 15).forEach(function (i) { L.push((i.done ? '[x] ' : '[ ] ') + i.text); });
+    L.push('', '— ' + (S.ws.name || A.appName));
+    return L.join('\n').replace(/\u00A0/g, ' ');
+  };
+  A.mailHref = function (subject, body) { return 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body.length > 1700 ? body.slice(0, 1700) + '\n…(texto cortado; veja o restante no sistema)' : body); };
   A.detailHtml = function (t) {
     var can = A.canEdit(t);
-    var h = '<div class="d-top"><h2>' + esc(t.title) + '</h2><p class="sub">' + esc(A.STATUS[t.status]) + ' · ' + esc(t.assignedName || 'Sem responsável') + (t.teamName ? ' · ' + esc(t.teamName) : '') + (t.deptName ? ' · ' + esc(t.deptName) : '') + '</p></div>';
+    var h = '<div class="d-top"><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn sm" data-act="mail-task" data-id="' + esc(t.id) + '">' + ic('mail') + 'E-mail</button></div><h2>' + esc(t.title) + '</h2><p class="sub">' + esc(A.STATUS[t.status]) + ' · ' + esc(t.assignedName || 'Sem responsável') + (t.teamName ? ' · ' + esc(t.teamName) : '') + (t.deptName ? ' · ' + esc(t.deptName) : '') + '</p></div>';
     h += '<section class="d-sec"><h4>' + ic('checklist') + 'Checklist</h4><div id="d-check-list">' + A.checkListHtml(t) + '</div>' +
       (can ? '<form class="add-opt" data-form="ck-add" data-id="' + esc(t.id) + '"><input type="text" maxlength="120" placeholder="Novo item… ex.: Testar o sinal" aria-label="Novo item do checklist"><button class="btn sm" type="submit">' + ic('plus') + 'Adicionar</button></form>' : '') + '</section>';
     h += '<section class="d-sec"><h4>' + ic('camera') + 'Anexos (fotos e arquivos)</h4><div id="d-att-grid"><p class="sub">Carregando…</p></div>' +
@@ -467,7 +479,7 @@
     var list = A.repTasks(), keys = A.groupKeys(S.fields), key = S.rep.group;
     var G = A.summaryTable(list, S.fields, key, now), gk = Object.keys(G).sort(function (a, b) { return key === 'day' || key === 'month' ? (a < b ? 1 : -1) : a.localeCompare(b, 'pt-BR'); });
     var label = (keys.filter(function (k) { return k[0] === key; })[0] || [0, 'Grupo'])[1];
-    var h = '<div class="page-h"><div><h1>Relatórios</h1><p>Resumo padronizado por período, com exportação para Excel.</p></div><div class="row"><button class="btn primary" data-act="xlsx">' + ic('download') + 'Exportar Excel</button><button class="btn" data-act="csv">CSV</button></div></div>';
+    var h = '<div class="page-h"><div><h1>Relatórios</h1><p>Resumo padronizado por período, com exportação para Excel.</p></div><div class="row"><button class="btn primary" data-act="xlsx">' + ic('download') + 'Exportar Excel</button><button class="btn" data-act="csv">CSV</button><button class="btn" data-act="mail-rep">' + ic('mail') + 'E-mail</button></div></div>';
     h += '<div class="card" style="margin-bottom:14px"><div class="grid3"><div class="fld"><label class="lab" for="r-from">De</label><input type="date" id="r-from" value="' + S.rep.from + '"></div><div class="fld"><label class="lab" for="r-to">Até</label><input type="date" id="r-to" value="' + S.rep.to + '"></div>' +
       '<div class="fld"><label class="lab" for="r-group">Agrupar por</label><select id="r-group">' + keys.map(function (k) { return '<option value="' + esc(k[0]) + '"' + (key === k[0] ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('') + '</select></div></div></div>';
     h += '<div class="row" style="margin:-4px 0 10px"><button type="button" class="btn" data-act="fl-open" data-sc="rep" aria-expanded="' + !!S.repFOpen + '">' + ic('filter') + 'Filtros' + (A.fCount(S.rep.f) ? ' <span class="ct">' + A.fCount(S.rep.f) + '</span>' : '') + '</button></div>' + (S.repFOpen ? A.fPanel('rep', S.rep.f, true) : '') + A.fChips('rep', S.rep.f, true);

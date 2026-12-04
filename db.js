@@ -226,17 +226,53 @@
       return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('Não foi possível carregar o Supabase (sem internet?)')); }; document.head.appendChild(s); });
     }
     function mapMember(r) { return { uid: r.id, name: r.name, email: r.email, role: r.role, dept: r.dept || '', prefs: r.prefs || {} }; }
+    /* ---- Fila offline: gravações sem internet ficam guardadas e seguem quando a conexão volta ---- */
+    var QK = 'ft_queue', lastUid = null, flushing = false;
+    function qGet() { try { return JSON.parse(localStorage.getItem(QK) || '[]'); } catch (e) { return []; } }
+    function qSet(a) { try { localStorage.setItem(QK, JSON.stringify(a)); } catch (e) { } }
+    function isNet(e) { return !!e && (e instanceof TypeError || /failed to fetch|network|load failed|fetch|timeout/i.test((e.message || '') + ' ' + (e.name || ''))); }
+    var QCOLL = { tasks: 1, comments: 1 };
+    function qEvent(o) { try { window.dispatchEvent(new CustomEvent('ft-queue', { detail: o || {} })); } catch (e) { } }
+    function rawSave(wid, coll, row) {
+      return Promise.resolve(sb.from(coll).update({ data: row, updated_at: new Date().toISOString() }).eq('wid', wid).eq('id', row.id).select('id')).then(function (r) {
+        if (r.error) throw r.error; if (r.data && r.data.length) return;
+        return Promise.resolve(sb.from(coll).insert({ wid: wid, id: row.id, data: row })).then(function (r2) { if (r2.error) throw r2.error; });
+      });
+    }
+    function enqueue(wid, coll, row) {
+      var q = qGet().filter(function (x) { return !(x.wid === wid && x.coll === coll && x.row.id === row.id); });
+      q.push({ wid: wid, coll: coll, row: row, uid: lastUid, ts: Date.now() }); qSet(q);
+      if (active && active.push) active.push(coll); qEvent({ pending: q.length });
+      return Promise.resolve();
+    }
+    function flushQueue() {
+      if (flushing || navigator.onLine === false || !sb) return Promise.resolve();
+      var items = qGet().filter(function (x) { return !x.uid || x.uid === lastUid; }); if (!items.length) return Promise.resolve();
+      flushing = true; var sent = 0, failed = 0, touched = {};
+      var next = function (i) {
+        if (i >= items.length) return;
+        var it = items[i];
+        return rawSave(it.wid, it.coll, it.row).then(function () { sent++; touched[it.coll] = 1; drop(it); }, function (e) { if (isNet(e)) throw e; failed++; drop(it); }).then(function () { return next(i + 1); });
+      };
+      function drop(it) { qSet(qGet().filter(function (x) { return !(x.wid === it.wid && x.coll === it.coll && x.row.id === it.row.id && x.ts === it.ts); })); }
+      return Promise.resolve(next(0)).catch(function () { }).then(function () { flushing = false; if (active) Object.keys(touched).forEach(function (c) { active.refresh(c); }); qEvent({ pending: qGet().length, sent: sent, failed: failed }); });
+    }
+    window.addEventListener('online', function () { setTimeout(flushQueue, 400); });
+    DB.pending = function () { return useSb ? qGet().length : 0; };
     function colMissing(e, col) { return !!(e && new RegExp(col).test(e.message || '')); }
 
     return {
       init: function () {
-        var p = window.supabase && window.supabase.createClient ? Promise.resolve() : loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js');
+        var cdn = function () { return loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js'); };
+        // usa a cópia do próprio site (vendor/supabase.js) quando existir: evita bloqueio de rastreamento do navegador; senão, CDN
+        var p = window.supabase && window.supabase.createClient ? Promise.resolve() : loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn);
         return p.then(function () {
           sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
         });
       },
       onAuth: function (cb) {
         sb.auth.onAuthStateChange(function (ev, session) {
+          lastUid = session && session.user ? session.user.id : null; if (lastUid) setTimeout(flushQueue, 800);
           if (ev === 'PASSWORD_RECOVERY') { if (recoveryCb) setTimeout(recoveryCb, 0); }
           cb(session && session.user ? { uid: session.user.id, email: session.user.email } : null);
         });
@@ -284,8 +320,14 @@
       },
       listen: function (wid, cb) {
         var timers = {}, closed = false;
-        var seqs = {};
+        var seqs = {}, lastRows = {};
+        function overlay(c, rows) {
+          var q = qGet().filter(function (x) { return x.wid === wid && x.coll === c; }); if (!q.length) return rows;
+          var m = {}; rows = rows.slice(); rows.forEach(function (r, i) { m[r.id] = i; });
+          q.forEach(function (x) { if (m[x.row.id] != null) rows[m[x.row.id]] = x.row; else { m[x.row.id] = rows.length; rows.push(x.row); } }); return rows;
+        }
         function fetchOne(c) {
+          if (navigator.onLine === false) return;
           var q, my = seqs[c] = (seqs[c] || 0) + 1, stale = function () { return closed || my !== seqs[c]; }; // ignora respostas antigas que chegam fora de ordem
           if (c === 'ws') {
             var mapWs = function (r) { return r.data ? { id: r.data.id, name: r.data.name, logo: r.data.logo || '', seeded: !!r.data.seeded, pauseReasons: Array.isArray(r.data.pause_reasons) ? r.data.pause_reasons : undefined, rules: r.data.rules || undefined } : {}; };
@@ -298,7 +340,7 @@
           else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid); return r; }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
           else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept,tmp').eq('wid', wid).then(function (r) { if (r.error && (colMissing(r.error, 'tmp') || colMissing(r.error, 'dept'))) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
           else if (c === 'notifs') q = sb.from('notifs').select('id,data,created_at').eq('wid', wid).order('created_at', { ascending: false }).limit(80).then(function (r) { if (r.error) { if (!stale()) cb.notifs && cb.notifs([]); return; } if (stale()) return; cb.notifs && cb.notifs(r.data.map(function (x) { return x.data; })); });
-          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; cb[c](r.data.map(function (x) { return x.data; })); });
+          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; var rows = r.data.map(function (x) { return x.data; }); lastRows[c] = rows; cb[c](overlay(c, rows)); });
           return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
         }
         function later(c) { clearTimeout(timers[c]); timers[c] = setTimeout(function () { if (!closed) fetchOne(c); }, 120); }
@@ -311,15 +353,16 @@
         });
         ch.subscribe();
         var poll = setInterval(function () { if (!closed && !document.hidden) all.forEach(fetchOne); }, 30000); // garantia caso o tempo real esteja desligado
-        active = { refresh: later };
+        active = { refresh: later, push: function (c) { if (cb[c] && lastRows[c]) cb[c](overlay(c, lastRows[c])); } };
         return function () { closed = true; clearInterval(poll); active = null; try { sb.removeChannel(ch); } catch (e) { } };
       },
       save: function (wid, coll, obj) {
         var row = clean(obj);
+        if (QCOLL[coll] && navigator.onLine === false) return enqueue(wid, coll, row);
         // atualiza primeiro (respeita as regras de técnico); se não existir, insere
-        return wrap(sb.from(coll).update({ data: row, updated_at: new Date().toISOString() }).eq('wid', wid).eq('id', row.id).select('id')).then(function (r) {
-          if (r.data && r.data.length) return;
-          return wrap(sb.from(coll).insert({ wid: wid, id: row.id, data: row }));
+        return rawSave(wid, coll, row).catch(function (e) {
+          if (QCOLL[coll] && isNet(e)) return enqueue(wid, coll, row);
+          return wrap(Promise.reject(e));
         }).then(function () { if (active) active.refresh(coll); });
       },
       create: function (wid, coll, obj) { // só insere; se já existir (outro aparelho criou antes), não sobrescreve

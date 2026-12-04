@@ -184,3 +184,10 @@ Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (c
 - Textos enormes sem espaço (ex.: 300 letras coladas) não estouram mais a tela.
 - Trocar tema/configurações e recarregar a página logo em seguida não perde mais a escolha.
 - Roteiro de testes automatizados cobriu: cadastro inválido, duplo clique, ciclo iniciar/pausar/retomar/concluir, busca, editar/excluir, bloqueio por senhas erradas, injeção de HTML (XSS), cliques aleatórios e permissões no banco.
+
+### Agenda, fila offline e e-mail
+- **Agenda** (nova aba): visão Dia, Semana e Mês; toque em horário vazio para criar tarefa já com data e hora; toque na tarefa para abrir. Atalho: `g` depois `a`.
+- **Fila offline**: sem internet, criar/editar/iniciar/concluir tarefas continua funcionando; as alterações ficam guardadas no aparelho (aviso no topo) e são enviadas sozinhas quando a conexão volta. Vale para tarefas e comentários; fotos/anexos, usuários e configurações precisam de internet.
+- **E-mail na hora**: botão E-mail nos Detalhes da tarefa e em Relatórios; abre o seu app de e-mail com o texto pronto (sem servidor e sem custo).
+- **Avisos "Tracking Prevention" no F12**: rode `node baixar-supabase.js` uma vez dentro da pasta do projeto e faça commit do arquivo `vendor/supabase.js`. O sistema passa a usar essa cópia (se o arquivo não existir, continua usando a CDN como antes).
+- O aviso "Banner not shown: beforeinstallpromptevent.preventDefault()" é só informativo do Chrome (o botão "Instalar app" do sistema substitui o banner). As linhas `[WOW]`/`index.iife.js` vêm de uma extensão do seu navegador, não do sistema.

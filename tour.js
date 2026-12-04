@@ -9,6 +9,7 @@
     var L = [];
     L.push({ t: 'Bem-vindo ao ' + A.appName, x: 'Este tour mostra, em poucos passos, como usar o sistema. Você pode sair quando quiser em “Pular tour” e refazê-lo depois pelo botão de ajuda.' });
     L.push({ view: 'tarefas', sel: ['#bottom', '#tabs'], t: 'Menu principal', x: 'Aqui ficam as telas do sistema: Hoje, ' + (mgr ? 'Tarefas, ' + (A.canView('dashboard') ? 'Dashboard, ' : '') + 'Relatórios, Equipes' + (g ? ', Campos' : '') + ' e Configurações.' : 'Tarefas, ' + (A.canView('relatorios') ? 'Relatórios ' : '') + 'e Configurações.') });
+    L.push({ view: 'agenda', sel: ['.ag-grid', '.ag-mon', '#main'], t: 'Agenda', x: 'Veja as tarefas por dia, semana ou mês, como numa agenda. Toque em um horário vazio para criar uma tarefa já com data e hora; toque em uma tarefa para abrir.' });
     L.push({ view: 'hoje', sel: ['.h-stats', '#main'], t: 'Hoje', x: 'Seu dia em um só lugar: o que está em andamento (com cronômetro), o que está atrasado, o que é para hoje e as pendências. ' + (mgr ? 'Use Minhas / Todas para alternar entre as suas e as da equipe.' : 'Dá para iniciar, pausar e concluir direto daqui.') });
     if (A.canCreate()) L.push({ view: 'tarefas', sel: ['.page-h [data-act=new]', '[data-act=new]'], t: 'Criar uma tarefa', x: 'Toque aqui para criar. Informe o quê, por quê, como, quem faz e o prazo (campos com * são obrigatórios). Nas abas Checklist e Anexos você já deixa a lista de a fazeres e os arquivos (PDF, Excel, Word, fotos…) para quem recebe.' });
     L.push({ view: 'tarefas', sel: ['.task'], t: 'Cartão da tarefa', x: 'Cada cartão mostra o status e o tempo. Use Iniciar, Pausar (com o motivo) e Concluir. Toque no título para abrir o checklist, as fotos e os comentários.', opt: true });
@@ -31,6 +32,9 @@
     var Q = [
       ['Como inicio, pauso e concluo uma tarefa?', 'No cartão da tarefa toque em Iniciar. Para parar um momento use Pausar e escolha o motivo. Ao terminar toque em Concluir.'],
       ['Para que serve o checklist, as fotos e os comentários?', 'Toque no título da tarefa para abrir os detalhes. Lá você marca etapas, anexa fotos do serviço e conversa com a equipe.'],
+      ['Posso usar sem internet?', 'Dá para abrir o sistema e continuar registrando tarefas: o que você fizer fica guardado no aparelho (aparece um aviso no topo) e é enviado sozinho quando a internet voltar.'],
+      ['Como mando uma tarefa ou relatório por e-mail?', 'Abra os Detalhes da tarefa e toque em E-mail (ou em Relatórios > E-mail). Abrimos o seu app de e-mail com o texto pronto; é só escolher o destinatário.'],
+      ['O que é a aba Agenda?', 'Um calendário com visão de Dia, Semana e Mês mostrando que atividade será feita em cada data e horário. Toque num horário vazio para criar tarefa ali.'],
       ['O que é a aba Hoje?', 'É o seu dia em um só lugar: o que está em andamento, atrasado, para hoje e as pendências. Dá para iniciar, pausar e concluir direto dela.'],
       ['Como recebo avisos das minhas tarefas?', 'O sino (aba Minhas tarefas) mostra quando uma tarefa é atribuída a você ou muda. Para receber também no celular, ative em Configurações → Avisos no celular (push).'],
       ['Posso anexar PDF, Excel ou Word na tarefa?', 'Sim. Na criação (aba Anexos) ou nos detalhes da tarefa. Aceita PDF, Excel, Word, PowerPoint, CSV, TXT, ZIP e fotos, até 5 MB cada.'],
