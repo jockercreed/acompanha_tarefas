@@ -254,8 +254,12 @@
 
   A.onPrefsSaved = function () {
     clearTimeout(saveT);
-    saveT = setTimeout(function () { if (S.wid && S.me) DB.saveMember(S.wid, S.me.uid, { prefs: A.prefs }).catch(function () { }); }, 900);
+    prefsDirty = true;
+    saveT = setTimeout(flushPrefs, 900);
   };
+  var prefsDirty = false;
+  function flushPrefs() { clearTimeout(saveT); if (!prefsDirty) return; prefsDirty = false; if (S.wid && S.me) DB.saveMember(S.wid, S.me.uid, { prefs: A.prefs }).catch(function () { }); }
+  window.addEventListener('pagehide', flushPrefs);
 
   /* ================= Login ================= */
   function showAuth(msg) {

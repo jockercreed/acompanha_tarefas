@@ -258,6 +258,22 @@ declare os text; ns text;
 begin
   if auth.uid() is null then return new; end if;
   if public.task_manager(old.wid, old.data) then return new; end if;
+  -- quem não é gestor/supervisor não reescreve autoria, trava nem responsável de outra pessoa
+  if new.data ->> 'createdBy' is distinct from old.data ->> 'createdBy' then
+    raise exception 'Não é permitido mudar quem criou a tarefa.';
+  end if;
+  if coalesce(new.data ->> 'lockEmp', 'false') is distinct from coalesce(old.data ->> 'lockEmp', 'false') then
+    raise exception 'Só gestor ou supervisor muda a trava de edição.';
+  end if;
+  if coalesce(new.data ->> 'assignedTo', '') is distinct from coalesce(old.data ->> 'assignedTo', '')
+     and coalesce(new.data ->> 'assignedTo', '') <> auth.uid()::text then
+    raise exception 'Você só pode assumir a tarefa para você mesmo.';
+  end if;
+  if (not public.ws_flag('empEdit', true) or coalesce(old.data ->> 'lockEmp', 'false') = 'true') and exists (
+       select 1 from unnest(array['title','why','how','teamId','deptId','date','dateEnd','pStart','pEnd','cf']) k
+        where (new.data -> k) is distinct from (old.data -> k)) then
+    raise exception 'A edição desta tarefa está bloqueada para funcionários.';
+  end if;
   os := old.data ->> 'status'; ns := new.data ->> 'status';
   if ns = 'done' and os is distinct from 'done' and public.ws_flag('requireApproval', true) then
     raise exception 'A conclusão precisa ser aprovada por um supervisor ou gestor.';

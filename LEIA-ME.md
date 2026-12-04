@@ -178,3 +178,9 @@ Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (c
 - Em **Tarefas**, botão **Selecionar** (ou tecla **S**): marque várias tarefas e use a barra inferior para mudar **responsável**, mudar a **data**, **concluir** ou **excluir** de uma vez. O histórico de cada tarefa registra "(em lote)" e o novo responsável é avisado.
 - Atalhos no computador: **N** nova tarefa · **/** buscar · **S** selecionar · **G** depois **H/T/D/R/E/C** para navegar · **?** mostra a lista.
 - Formulários com alterações não salvas pedem um segundo toque em Voltar, e o navegador avisa ao fechar a aba com algo pendente.
+
+### Revisão final de segurança e robustez
+- **Rode o `atualizar-banco.sql`** no SQL Editor do Supabase (pode rodar quantas vezes quiser). Ele reforça a proteção das tarefas: funcionário não consegue mudar quem criou, a trava de edição, nem passar tarefa para outra pessoa — mesmo mexendo direto na API.
+- Textos enormes sem espaço (ex.: 300 letras coladas) não estouram mais a tela.
+- Trocar tema/configurações e recarregar a página logo em seguida não perde mais a escolha.
+- Roteiro de testes automatizados cobriu: cadastro inválido, duplo clique, ciclo iniciar/pausar/retomar/concluir, busca, editar/excluir, bloqueio por senhas erradas, injeção de HTML (XSS), cliques aleatórios e permissões no banco.

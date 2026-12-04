@@ -8,16 +8,18 @@
     var g = A.isGestor(), sp = A.isSup(), mgr = g || sp, adv = A.adv();
     var L = [];
     L.push({ t: 'Bem-vindo ao ' + A.appName, x: 'Este tour mostra, em poucos passos, como usar o sistema. Você pode sair quando quiser em “Pular tour” e refazê-lo depois pelo botão de ajuda.' });
-    L.push({ view: 'tarefas', sel: ['#bottom', '#tabs'], t: 'Menu principal', x: 'Aqui ficam as telas do sistema: ' + (mgr ? 'Tarefas, ' + (A.canView('dashboard') ? 'Dashboard, ' : '') + 'Relatórios, Equipes' + (g ? ', Campos' : '') + ' e Configurações.' : 'Tarefas, ' + (A.canView('relatorios') ? 'Relatórios ' : '') + 'e Configurações.') });
-    if (A.canCreate()) L.push({ view: 'tarefas', sel: ['.page-h [data-act=new]', '[data-act=new]'], t: 'Criar uma tarefa', x: 'Toque aqui para criar. Informe o quê, por quê, como, quem faz e o prazo. Os campos com * são obrigatórios.' });
+    L.push({ view: 'tarefas', sel: ['#bottom', '#tabs'], t: 'Menu principal', x: 'Aqui ficam as telas do sistema: Hoje, ' + (mgr ? 'Tarefas, ' + (A.canView('dashboard') ? 'Dashboard, ' : '') + 'Relatórios, Equipes' + (g ? ', Campos' : '') + ' e Configurações.' : 'Tarefas, ' + (A.canView('relatorios') ? 'Relatórios ' : '') + 'e Configurações.') });
+    L.push({ view: 'hoje', sel: ['.h-stats', '#main'], t: 'Hoje', x: 'Seu dia em um só lugar: o que está em andamento (com cronômetro), o que está atrasado, o que é para hoje e as pendências. ' + (mgr ? 'Use Minhas / Todas para alternar entre as suas e as da equipe.' : 'Dá para iniciar, pausar e concluir direto daqui.') });
+    if (A.canCreate()) L.push({ view: 'tarefas', sel: ['.page-h [data-act=new]', '[data-act=new]'], t: 'Criar uma tarefa', x: 'Toque aqui para criar. Informe o quê, por quê, como, quem faz e o prazo (campos com * são obrigatórios). Nas abas Checklist e Anexos você já deixa a lista de a fazeres e os arquivos (PDF, Excel, Word, fotos…) para quem recebe.' });
     L.push({ view: 'tarefas', sel: ['.task'], t: 'Cartão da tarefa', x: 'Cada cartão mostra o status e o tempo. Use Iniciar, Pausar (com o motivo) e Concluir. Toque no título para abrir o checklist, as fotos e os comentários.', opt: true });
-    L.push({ view: 'tarefas', sel: ['#bell-btn'], t: 'Avisos', x: 'O sino avisa sobre tarefas atrasadas, perto do prazo' + (adv ? ' e pendências de aceite ou conferência' : '') + '.' });
+    L.push({ view: 'tarefas', sel: ['#bell-btn'], t: 'Avisos', x: 'O sino mostra, na aba Minhas tarefas, tudo que for atribuído a você ou mudar nas suas tarefas, e avisa sobre atrasos, prazos chegando' + (adv ? ' e pendências de aceite ou conferência' : '') + '. Em Configurações você pode ativar os avisos no celular.' });
+    if (mgr) L.push({ view: 'tarefas', sel: ['[data-act=sel-toggle]'], t: 'Ações em lote', x: 'Toque em Selecionar (ou tecla S) para marcar várias tarefas e mudar responsável, data, concluir ou excluir de uma vez.', opt: true });
     if (A.canView('dashboard')) L.push({ view: 'dashboard', sel: ['.tab[href="#dashboard"]', '#main'], t: 'Dashboard', x: 'Um resumo do que está em andamento, atrasado e concluído, com filtros por período, responsável e campos.' });
     if (A.canView('relatorios')) L.push({ view: 'relatorios', sel: ['#main'], t: 'Relatórios', x: 'Tempo trabalhado, tempo parado por motivo e produtividade por período. Dá para exportar para o Excel.' });
     if (A.canView('equipes')) L.push({ view: 'equipes', sel: ['#main'], t: mgr && !g ? 'Minha equipe' : 'Equipes e pessoas', x: g ? 'Cadastre pessoas (com ou sem login), monte equipes' + (adv ? ' e crie departamentos' : '') + '.' : 'Aqui você cuida das pessoas e equipes do seu departamento.' });
     if (g) L.push({ view: 'campos', sel: ['#main'], t: 'Campos e formulário', x: 'Crie campos próprios e configure o formulário da tarefa: ordem, nomes, obrigatórios, o que aparece e as regras de data.' });
     if (adv && A.canView('rotinas')) L.push({ view: 'rotinas', sel: ['#main'], t: 'Rotinas', x: 'Tarefas que se repetem (todo dia, toda semana…) são criadas sozinhas.', opt: true });
-    L.push({ view: 'config', sel: ['#main'], t: 'Configurações', x: g ? 'Aqui você define o modo de uso, regras e permissões, motivos de pausa, logo, usuários' + ', senha de exclusão e muito mais.' : 'Ajuste o tema, os avisos e a sua foto de perfil.' });
+    L.push({ view: 'config', sel: ['#main'], t: 'Configurações', x: g ? 'Aqui você define o modo de uso, regras, o formato do cronômetro, permissões, motivos de pausa, logo, usuários, senha de exclusão, limpeza de dados e muito mais.' : 'Ajuste o tema, o formato do cronômetro, os avisos e a sua foto de perfil.' });
     L.push({ view: 'config', sel: ['#me-btn'], t: 'Sua conta', x: 'Toque na sua foto ou inicial para ir às suas configurações e trocar a foto.' });
     L.push({ sel: ['#help-fab'], t: 'Precisa de ajuda?', x: 'Este botão fica sempre aqui. Ele abre o tour, respostas rápidas e o assistente de dúvidas.', last: true });
     return L;
@@ -29,6 +31,11 @@
     var Q = [
       ['Como inicio, pauso e concluo uma tarefa?', 'No cartão da tarefa toque em Iniciar. Para parar um momento use Pausar e escolha o motivo. Ao terminar toque em Concluir.'],
       ['Para que serve o checklist, as fotos e os comentários?', 'Toque no título da tarefa para abrir os detalhes. Lá você marca etapas, anexa fotos do serviço e conversa com a equipe.'],
+      ['O que é a aba Hoje?', 'É o seu dia em um só lugar: o que está em andamento, atrasado, para hoje e as pendências. Dá para iniciar, pausar e concluir direto dela.'],
+      ['Como recebo avisos das minhas tarefas?', 'O sino (aba Minhas tarefas) mostra quando uma tarefa é atribuída a você ou muda. Para receber também no celular, ative em Configurações → Avisos no celular (push).'],
+      ['Posso anexar PDF, Excel ou Word na tarefa?', 'Sim. Na criação (aba Anexos) ou nos detalhes da tarefa. Aceita PDF, Excel, Word, PowerPoint, CSV, TXT, ZIP e fotos, até 5 MB cada.'],
+      ['Como mudo o formato do cronômetro?', 'Configurações → Cronômetro das tarefas: relógio (01:30:00), por extenso (1 h 30 min) ou ambos. Já salva sozinho.'],
+      ['Quais são os atalhos do teclado?', 'No computador: N nova tarefa, / buscar, G e depois H, T, D, R, E ou C para navegar, S selecionar várias e ? para ver a lista.'],
       ['Como mudo para o tema escuro?', 'Toque no ícone de lua/sol no topo da tela.'],
       ['Como troco a minha foto?', 'Vá em Configurações → Minha conta → Adicionar foto. Você pode arrastar e dar zoom para ajustar o corte.'],
       ['Como instalo no celular?', 'Em Configurações há o botão Instalar como aplicativo. No iPhone use Compartilhar → Adicionar à Tela de Início.'],
@@ -39,6 +46,8 @@
       Q.push(['Como cadastro um funcionário?', 'Configurações → Usuários → Cadastrar. O sistema gera uma senha provisória. Passe o e-mail e a senha; no primeiro acesso a pessoa cria a própria senha.']);
       Q.push(['Como mudo o que aparece no formulário da tarefa?', 'Aba Campos → Formulário da tarefa. Lá você troca nomes, ordem, obrigatórios e regras de data.']);
       Q.push(['Como protejo as exclusões com senha?', 'Configurações → Senha de exclusão. Defina a senha e escolha quem pode vê-la (o olho mostra ou oculta).']);
+      Q.push(['Como mudo várias tarefas de uma vez?', 'Em Tarefas toque em Selecionar (ou tecla S), marque as tarefas e use a barra de baixo: Responsável, Data, Concluir ou Excluir.']);
+      Q.push(['Excluí um usuário e as tarefas dele continuam. E agora?', 'Ao excluir você escolhe manter ou apagar as tarefas. Para apagar depois: Configurações → Manutenção dos dados → Verificar → Limpar e excluir. Também dá para excluir uma a uma em Relatórios → Detalhe.']);
       Q.push(['Como escolho o tipo de negócio?', 'Configurações → Tipo de negócio. Cada tipo traz campos, motivos de pausa e rotinas prontas.']);
       Q.push(['O que é o modo Comum e o Avançado?', 'Comum é só para tarefas, sem departamentos, aceite e conferência. Avançado liga supervisores, aceite, conferência e regras. Troque em Configurações → Modo de uso.']);
       Q.push(['Posso impedir o funcionário de editar tarefas?', 'Sim. Em Configurações → Regras e permissões desligue “Funcionário pode editar tarefas”.']);
