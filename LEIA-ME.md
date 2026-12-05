@@ -194,3 +194,7 @@ Primeira aba do menu: mostra o dia da pessoa em um só lugar — em andamento (c
 
 ### Menu em gaveta
 No computador ficam à vista Hoje, Tarefas, Agenda e Dashboard; o resto (Relatórios, Equipes, Campos, Configurações) está em **Mais ▾**. No celular a barra de baixo tem 3 atalhos + **Menu**, que abre uma folha com todas as telas, tema, instalar app e sair; toque fora, no X ou em Esc para recolher.
+
+### Erros, suporte e sincronização
+- Erros técnicos (banco, rede, falhas inesperadas) **nunca** aparecem para o usuário: ele vê "Algo deu errado do nosso lado. Entre em contato com o suporte: (71) 98475-6524." (troque o número em `window.SUPPORT_PHONE`, no `supabase-config.js`). O detalhe técnico fica só no console (nível "Verbose/Debug").
+- **Sincronização sem internet** (Configurações > Sincronização): o usuário escolhe *Perguntar antes de enviar* (padrão) ou *Enviar automaticamente*, e depois de quanto tempo a pergunta aparece (na hora, 1, 5, 15 ou 30 min). A pergunta lista o que foi feito, avisa se alguém mudou o mesmo item no sistema enquanto isso e oferece **Sincronizar**, **Depois** ou **Descartar**.

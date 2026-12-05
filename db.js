@@ -13,6 +13,8 @@
 
   function clean(o) { return JSON.parse(JSON.stringify(o)); }
   function nid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  var SUPPORT = 'Algo deu errado do nosso lado. Entre em contato com o suporte: ' + (window.SUPPORT_PHONE || '(71) 98475-6524') + '.';
+  window.A_SUPPORT_MSG = SUPPORT;
   function fail(msg) { var e = new Error(msg); e.pt = true; throw e; }
   function chkEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || ''); }
 
@@ -216,7 +218,12 @@
       if (/rate limit|too many|security purposes/.test(m)) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
       if (/failed to fetch|network|load failed/.test(m)) return 'Sem conexão com a internet.';
       if (/row-level security|permission denied|sem permiss/.test(m)) return 'Sem permissão para essa ação.';
-      return 'Erro: ' + ((e && e.message) || e);
+      if (/duplicate key|unique/.test(m)) return 'Esse registro já existe.';
+      // mensagens em português (as nossas regras do banco) o usuário pode ler; o resto é técnico e fica escondido
+      var raw = (e && (e.message || e.error_description)) || '';
+      if (/[áàâãéêíóôõúç]|\b(você|não|só|permitido|bloqueada|funcionário|gestor)\b/i.test(raw) && !/violates|relation|column|syntax|function|jwt|pgrst|schema|constraint/i.test(raw)) return raw;
+      try { console.debug('[erro técnico]', e); } catch (x) { }
+      return SUPPORT;
     }
     function wrap(p) {
       return Promise.resolve(p).then(function (r) { if (r && r.error) throw r.error; return r; })
@@ -231,7 +238,7 @@
     function qGet() { try { return JSON.parse(localStorage.getItem(QK) || '[]'); } catch (e) { return []; } }
     function qSet(a) { try { localStorage.setItem(QK, JSON.stringify(a)); } catch (e) { } }
     function isNet(e) { return !!e && (e instanceof TypeError || /failed to fetch|network|load failed|fetch|timeout/i.test((e.message || '') + ' ' + (e.name || ''))); }
-    var QCOLL = { tasks: 1, comments: 1 };
+    var QCOLL = { tasks: 1, comments: 1 }, qSeen = {};
     function qEvent(o) { try { window.dispatchEvent(new CustomEvent('ft-queue', { detail: o || {} })); } catch (e) { } }
     function rawSave(wid, coll, row) {
       return Promise.resolve(sb.from(coll).update({ data: row, updated_at: new Date().toISOString() }).eq('wid', wid).eq('id', row.id).select('id')).then(function (r) {
@@ -241,7 +248,7 @@
     }
     function enqueue(wid, coll, row) {
       var q = qGet().filter(function (x) { return !(x.wid === wid && x.coll === coll && x.row.id === row.id); });
-      q.push({ wid: wid, coll: coll, row: row, uid: lastUid, ts: Date.now() }); qSet(q);
+      q.push({ wid: wid, coll: coll, row: row, uid: lastUid, ts: Date.now(), seen: (qSeen[wid + coll] || (qGet().filter(function (x) { return x.wid === wid && x.coll === coll && x.row.id === row.id; })[0] || {}).seen || 0) }); qSet(q);
       if (active && active.push) active.push(coll); qEvent({ pending: q.length });
       return Promise.resolve();
     }
@@ -257,7 +264,25 @@
       function drop(it) { qSet(qGet().filter(function (x) { return !(x.wid === it.wid && x.coll === it.coll && x.row.id === it.row.id && x.ts === it.ts); })); }
       return Promise.resolve(next(0)).catch(function () { }).then(function () { flushing = false; if (active) Object.keys(touched).forEach(function (c) { active.refresh(c); }); qEvent({ pending: qGet().length, sent: sent, failed: failed }); });
     }
-    window.addEventListener('online', function () { setTimeout(flushQueue, 400); });
+    function autoOn() { return !!(window.A && window.A.prefs && window.A.prefs.syncMode === 'auto'); }
+    window.addEventListener('online', function () { setTimeout(function () { if (autoOn()) flushQueue(); else if (qGet().length) qEvent({ pending: qGet().length, ask: true }); }, 400); });
+    DB.queueInfo = function () { // lista o que está guardado e marca o que mudou no banco enquanto você estava sem internet
+      var items = qGet().filter(function (x) { return !x.uid || x.uid === lastUid; }), out = items.map(function (x) { return { coll: x.coll, id: x.row.id, title: x.row.title || x.row.text || 'Item', conflict: false, ts: x.ts }; });
+      if (!items.length || navigator.onLine === false || !sb) return Promise.resolve(out);
+      var by = {}; items.forEach(function (x) { (by[x.wid + '|' + x.coll] = by[x.wid + '|' + x.coll] || []).push(x); });
+      return Promise.all(Object.keys(by).map(function (k) {
+        var g = by[k], ids = g.map(function (x) { return x.row.id; });
+        return Promise.resolve(sb.from(g[0].coll).select('id,updated_at').eq('wid', g[0].wid).in('id', ids)).then(function (r) {
+          (r.data || []).forEach(function (d) { var it = g.filter(function (x) { return x.row.id === d.id; })[0]; if (it && it.seen && new Date(d.updated_at).getTime() > it.seen) out.forEach(function (o) { if (o.id === d.id && o.coll === it.coll) o.conflict = true; }); });
+        }, function () { });
+      })).then(function () { return out; });
+    };
+    DB.queueSync = function () { return flushQueue(); };
+    DB.queueDiscard = function () {
+      var mine = qGet().filter(function (x) { return !x.uid || x.uid === lastUid; }), colls = {}; mine.forEach(function (x) { colls[x.coll] = 1; });
+      qSet(qGet().filter(function (x) { return x.uid && x.uid !== lastUid; }));
+      if (active) Object.keys(colls).forEach(function (c) { active.refresh(c); }); qEvent({ pending: qGet().length, discarded: mine.length });
+    };
     DB.pending = function () { return useSb ? qGet().length : 0; };
     function colMissing(e, col) { return !!(e && new RegExp(col).test(e.message || '')); }
 
@@ -272,7 +297,7 @@
       },
       onAuth: function (cb) {
         sb.auth.onAuthStateChange(function (ev, session) {
-          lastUid = session && session.user ? session.user.id : null; if (lastUid) setTimeout(flushQueue, 800);
+          lastUid = session && session.user ? session.user.id : null; if (lastUid) setTimeout(function () { if (autoOn()) flushQueue(); else if (qGet().length) qEvent({ pending: qGet().length, ask: true }); }, 1200);
           if (ev === 'PASSWORD_RECOVERY') { if (recoveryCb) setTimeout(recoveryCb, 0); }
           cb(session && session.user ? { uid: session.user.id, email: session.user.email } : null);
         });
@@ -340,7 +365,7 @@
           else if (c === 'members') q = sb.from('profiles').select('id,name,email,role,prefs,dept').eq('wid', wid).then(function (r) { if (r.error && colMissing(r.error, 'dept')) return sb.from('profiles').select('id,name,email,role,prefs').eq('wid', wid); return r; }).then(function (r) { if (r.error) throw r.error; if (stale()) return; cb.members(r.data.map(mapMember)); });
           else if (c === 'invites') q = sb.from('invites').select('id,email,name,role,dept,tmp').eq('wid', wid).then(function (r) { if (r.error && (colMissing(r.error, 'tmp') || colMissing(r.error, 'dept'))) return sb.from('invites').select('id,email,name,role').eq('wid', wid); return r; }).then(function (r) { if (r.error || stale()) return; cb.invites && cb.invites(r.data || []); });
           else if (c === 'notifs') q = sb.from('notifs').select('id,data,created_at').eq('wid', wid).order('created_at', { ascending: false }).limit(80).then(function (r) { if (r.error) { if (!stale()) cb.notifs && cb.notifs([]); return; } if (stale()) return; cb.notifs && cb.notifs(r.data.map(function (x) { return x.data; })); });
-          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; var rows = r.data.map(function (x) { return x.data; }); lastRows[c] = rows; cb[c](overlay(c, rows)); });
+          else q = sb.from(c).select('data').eq('wid', wid).then(function (r) { if (r.error && OPTIONAL[c]) { if (!stale()) { cb[c]([]); if (!warned[c] && cb.error && !(c === 'recurring' && /permission|row-level/i.test(r.error.message || ''))) { warned[c] = 1; cb.error(new Error('Banco desatualizado: rode o atualizar-banco.sql no Supabase (faltou: ' + c + ').')); } } return; } if (r.error) throw r.error; if (stale()) return; var rows = r.data.map(function (x) { return x.data; }); lastRows[c] = rows; qSeen[wid + c] = Date.now(); cb[c](overlay(c, rows)); });
           return Promise.resolve(q).catch(function (e) { if (!closed && cb.error) cb.error(new Error(ptMsg(e))); });
         }
         function later(c) { clearTimeout(timers[c]); timers[c] = setTimeout(function () { if (!closed) fetchOne(c); }, 120); }

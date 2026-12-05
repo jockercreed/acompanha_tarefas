@@ -47,7 +47,7 @@
     ov.querySelector('form').addEventListener('submit', function (e) {
       e.preventDefault(); var pw = ov.querySelector('#cf-pw').value, er = ov.querySelector('#cf-err');
       if (!pw) { er.textContent = 'Digite a senha de exclusão.'; return; }
-      Promise.resolve(run(pw)).then(close, function (x) { er.textContent = (x && x.message) || 'Não foi possível excluir.'; ov.querySelector('#cf-pw').select(); });
+      Promise.resolve(run(pw)).then(close, function (x) { er.textContent = friendly(x); ov.querySelector('#cf-pw').select(); });
     });
     document.addEventListener('keydown', key, true); document.body.appendChild(ov); ov.querySelector('#cf-pw').focus();
   }
@@ -94,7 +94,13 @@
       return Promise.resolve(r).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
     };
   });
-  function fail(e) { toast((e && e.message) || 'Algo deu errado.', 'bad'); }
+  function friendly(e) { return e && e.pt && e.message ? e.message : (window.A_SUPPORT_MSG || 'Algo deu errado. Entre em contato com o suporte: (71) 98475-6524.'); }
+  A.friendly = friendly;
+  function fail(e) { toast(friendly(e), 'bad'); }
+  var lastGErr = 0;
+  function gErr(x) { try { console.debug('[erro técnico]', x); } catch (z) { } if (Date.now() - lastGErr > 15000) { lastGErr = Date.now(); toast(window.A_SUPPORT_MSG, 'bad'); } }
+  window.addEventListener('error', function (ev) { if (ev && ev.message && /script error|resizeobserver/i.test(ev.message)) return; gErr(ev && ev.error || ev); });
+  window.addEventListener('unhandledrejection', function (ev) { gErr(ev && ev.reason); });
   function hintBtn(id, text) { return '<button type="button" class="info-btn" data-act="hint" aria-label="Ajuda" title="Ajuda">' + ic('info') + '</button>'; }
   function lab(forId, text, hint, req) {
     return '<label class="lab" for="' + forId + '">' + esc(text) + (req ? ' <span class="req">*</span>' : '') + (hint ? hintBtn() : '') + '</label>' + (hint ? '<p class="hint" hidden>' + esc(hint) + '</p>' : '');
@@ -234,7 +240,7 @@
         if (m) { S.me.role = m.role || S.me.role; S.me.dept = m.dept || ''; S.me.name = m.name || S.me.name; if (!prefsLoaded && m.prefs && Object.keys(m.prefs).length) { A.savePrefs(m.prefs, true); prefsLoaded = true; } }
         changed();
       },
-      error: function (e) { toast('Erro ao carregar dados: ' + (e.message || e), 'bad'); }
+      error: function (e) { toast(friendly(e), 'bad'); }
     });
     started = true;
   }
@@ -805,7 +811,7 @@
     return Promise.resolve(DB.listAtt(S.wid, t.id)).then(function (l) {
       if (S.detail !== t.id) return; attList = l.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
       var g = $('#d-att-grid'); if (g) g.innerHTML = A.attGridHtml(t, attList);
-    }).catch(function () { var g = $('#d-att-grid'); if (g) g.innerHTML = '<p class="sub">Não foi possível carregar as fotos (o banco já foi atualizado com atualizar-banco.sql?).</p>'; });
+    }).catch(function () { var g = $('#d-att-grid'); if (g) g.innerHTML = '<p class="sub">Não foi possível carregar as fotos agora. Tente de novo em instantes.</p>'; });
   }
   function openDetail(t) {
     modal(A.detailHtml(t), 'detail'); S.detail = t.id; attList = []; loadAtt(t);
@@ -1163,11 +1169,11 @@
       if (rv2) { toast('Enviada para conferência'); return; }
       var d = A.dl(t2, t3); toast(d.k === 'done-late' ? 'Concluída — ' + d.label : 'Tarefa concluída 🎉', d.k === 'done-late' ? 'warn' : '');
     } else if (id === 'recovery-form') {
-      DB.updatePassword($('#rc-pw').value).then(function () { closeModal(); toast('Senha atualizada'); }).catch(function (x) { $('#rc-err').textContent = x.message; });
+      DB.updatePassword($('#rc-pw').value).then(function () { closeModal(); toast('Senha atualizada'); }).catch(function (x) { $('#rc-err').textContent = friendly(x); });
     } else if (id === 'user-form') {
       var err = $('#u-err'); err.textContent = '';
       ask('Cadastrar ' + ($('#u-name').value || 'esta pessoa') + '? O sistema gera uma senha provisória para você passar a ela.', function () { var gp = A.genPass(), gn = $('#u-name').value, ge = $('#u-email').value.trim(); DB.addMember(S.wid, { name: gn, email: ge, pw: gp, role: $('#u-role').value, dept: $('#u-dept') ? $('#u-dept').value : '' })
-        .then(function () { closeModal(); credsModal(gn, ge, gp); }).catch(function (x) { err.textContent = x.message; }); }, { title: 'Novo usuário', ok: 'Cadastrar' });
+        .then(function () { closeModal(); credsModal(gn, ge, gp); }).catch(function (x) { err.textContent = friendly(x); }); }, { title: 'Novo usuário', ok: 'Cadastrar' });
     } else if (id === 'pr-add') {
       var pi = f.querySelector('input'), pv = pi.value.trim(), cur = A.pauseReasons();
       if (pv && cur.map(function (x) { return x.toLowerCase(); }).indexOf(pv.toLowerCase()) < 0) DB.saveWs(S.wid, { pauseReasons: cur.concat([pv]) }).then(function () { toast('Motivo adicionado'); }).catch(fail);
@@ -1220,8 +1226,8 @@
     if (el.id === 'd-group') { S.dash.group = el.value; render(true); }
     if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 90 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
     if (el.hasAttribute('data-pref')) {
-      var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || k === 'idleMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
-      A.savePrefs(o); render(); if (k === 'warnMin') checkAlerts(); if (k === 'timeFmt') toast('Formato do tempo salvo: ' + ({ clock: 'relógio', full: 'por extenso', both: 'os dois' })[v]);
+      var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || k === 'idleMin' || k === 'syncAskMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
+      A.savePrefs(o); if (k === 'syncMode' && DB.pending) { DB.syncAuto = v === 'auto'; if (DB.syncAuto && DB.pending()) DB.queueSync(); else scheduleSync(); } if (k === 'syncAskMin') scheduleSync(); render(); if (k === 'warnMin') checkAlerts(); if (k === 'timeFmt') toast('Formato do tempo salvo: ' + ({ clock: 'relógio', full: 'por extenso', both: 'os dois' })[v]);
     }
     if (el.hasAttribute('data-role')) {
       var uid = el.getAttribute('data-role'), um2 = S.members.filter(function (x) { return x.uid === uid; })[0], nv2 = el.value, lbl = el.options[el.selectedIndex].text;
@@ -1259,7 +1265,7 @@
         }).catch(function (e) { fail(e); showAuth(); });
       })();
     });
-  }).catch(function (e) { $('#boot').hidden = true; showAuth((e && e.message) || 'Erro ao iniciar.'); });
+  }).catch(function (e) { $('#boot').hidden = true; showAuth(friendly(e)); });
 
   /* ================= Segurança e conforto ================= */
   var idleT = null;
@@ -1272,12 +1278,45 @@
   function offlineBar() {
     var b = document.getElementById('offline-bar'), n = DB.pending ? DB.pending() : 0, off = navigator.onLine === false, msg = '';
     if (off) msg = 'Sem internet. ' + (DB.pending ? 'O que você fizer fica guardado neste aparelho e é enviado quando a conexão voltar.' : 'Você pode olhar, mas só salvamos quando a conexão voltar.') + (n ? ' (' + n + ' alteração' + (n > 1 ? 'ões' : '') + ' aguardando)' : '');
-    else if (n) msg = 'Enviando ' + n + ' alteração' + (n > 1 ? 'ões' : '') + ' guardada' + (n > 1 ? 's' : '') + '…';
-    if (msg) { if (!b) { b = document.createElement('div'); b.id = 'offline-bar'; b.setAttribute('role', 'status'); document.body.appendChild(b); } if (b.textContent !== msg) b.textContent = msg; }
+    else if (n) msg = syncAuto() ? 'Enviando ' + n + ' alteração' + (n > 1 ? 'ões' : '') + ' guardada' + (n > 1 ? 's' : '') + '…' : n + ' alteração' + (n > 1 ? 'ões' : '') + ' aguardando sincronizar. Toque aqui para decidir.';
+    if (msg) { if (!b) { b = document.createElement('div'); b.id = 'offline-bar'; b.setAttribute('role', 'status'); b.addEventListener('click', function () { if (navigator.onLine !== false && DB.pending && DB.pending()) askSync(); }); document.body.appendChild(b); } if (b.textContent !== msg) b.textContent = msg; }
     else if (b) b.remove();
   }
   window.addEventListener('online', function () { offlineBar(); toast('Conexão restabelecida'); }); window.addEventListener('offline', offlineBar); offlineBar();
-  window.addEventListener('ft-queue', function (e) { var d = e.detail || {}; offlineBar(); if (d.sent) toast(d.sent + ' alteração' + (d.sent > 1 ? 'ões enviadas' : ' enviada') + ' com sucesso'); if (d.failed) toast(d.failed + ' alteração' + (d.failed > 1 ? 'ões' : '') + ' não pôde ser enviada (sem permissão ou já excluída)', 'warn'); });
+  /* ---- Sincronizar o que foi feito sem internet: pergunta (ou envia sozinho, conforme Configurações) ---- */
+  var syncTimer = null;
+  function syncMin() { var m = A.prefs.syncAskMin; return m == null || isNaN(m) ? 0 : Math.max(0, m); }
+  function syncAuto() { return A.prefs.syncMode === 'auto'; }
+  function scheduleSync(min) {
+    clearTimeout(syncTimer); if (!DB.pending || !DB.pending() || syncAuto()) return;
+    syncTimer = setTimeout(function () { askSync(); }, Math.max(1500, (min == null ? syncMin() : min) * 60000));
+  }
+  function askSync() {
+    if (!DB.pending || !DB.pending() || navigator.onLine === false || document.getElementById('sync-ov')) return;
+    if (document.body.classList.contains('modal-open') || document.getElementById('cf')) { scheduleSync(0.2); return; }
+    DB.queueInfo().then(function (items) {
+      if (!items.length || document.getElementById('sync-ov')) return;
+      var conf = items.filter(function (i) { return i.conflict; }).length, ov = document.createElement('div'); ov.className = 'cf-ov'; ov.id = 'sync-ov';
+      ov.innerHTML = '<div class="cf-box" role="dialog" aria-modal="true" aria-labelledby="sync-h"><h3 id="sync-h">Sincronizar alterações?</h3><p>Você fez <b>' + items.length + '</b> alteração' + (items.length > 1 ? 'ões' : '') + ' sem internet. Deseja enviar agora para o sistema?</p>' +
+        '<ul class="sync-l">' + items.slice(0, 6).map(function (i) { return '<li>' + esc(i.title) + (i.conflict ? ' <span class="chip bad">mudou no sistema</span>' : '') + '</li>'; }).join('') + (items.length > 6 ? '<li class="muted">… e mais ' + (items.length - 6) + '</li>' : '') + '</ul>' +
+        (conf ? '<p class="sub"><b>' + conf + '</b> item' + (conf > 1 ? 's foram' : ' foi') + ' alterado' + (conf > 1 ? 's' : '') + ' por outra pessoa enquanto você estava sem internet. Se sincronizar, a sua versão substitui a de lá.</p>' : '') +
+        '<div class="foot"><button class="btn" id="sync-no">Descartar</button><button class="btn" id="sync-later">Depois</button><button class="btn primary" id="sync-yes">Sincronizar</button></div></div>';
+      document.body.appendChild(ov);
+      var close = function () { ov.remove(); };
+      ov.querySelector('#sync-yes').onclick = function () { close(); DB.queueSync(); };
+      ov.querySelector('#sync-later').onclick = function () { close(); scheduleSync(Math.max(1, syncMin())); };
+      ov.querySelector('#sync-no').onclick = function () { close(); ask('Descartar as ' + items.length + ' alteração(ões) feitas sem internet? Elas serão perdidas e você verá os dados atuais do sistema.', function () { DB.queueDiscard(); toast('Alterações descartadas'); }, { force: true, title: "Descartar alterações?", ok: "Descartar", danger: true }); };
+      var b = ov.querySelector('#sync-yes'); if (b) setTimeout(function () { try { b.focus(); } catch (x) { } }, 30);
+    });
+  }
+  A.askSync = askSync;
+  window.addEventListener('ft-queue', function (e) {
+    var d = e.detail || {}; offlineBar();
+    if (d.ask) scheduleSync();
+    if (d.sent) toast(d.sent + ' alteração' + (d.sent > 1 ? 'ões enviadas' : ' enviada') + ' com sucesso');
+    if (d.failed) toast(d.failed + ' alteração' + (d.failed > 1 ? 'ões' : '') + ' não pôde ser enviada (sem permissão ou item já excluído)', 'warn');
+    if (!d.pending) { clearTimeout(syncTimer); var o = document.getElementById('sync-ov'); if (o) o.remove(); }
+  });
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || !S.me) return; var t = e.target, tag = (t && t.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || (t && t.isContentEditable) || $('#modal-root').firstChild || $('#cf')) return;

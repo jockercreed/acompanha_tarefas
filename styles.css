@@ -734,3 +734,7 @@ kbd { font: inherit; font-size: .85em; font-weight: 700; padding: 2px 8px; borde
   .avatar { width: 30px; height: 30px; font-size: .85em; }
   .top .icon-btn { width: 36px; height: 36px; }
 }
+.sync-l { margin: 8px 0; padding-left: 18px; max-height: 28vh; overflow: auto; font-size: .92em; }
+.sync-l li { margin: 3px 0; overflow-wrap: anywhere; }
+.chip.bad { background: var(--bad-soft, rgba(200,50,50,.14)); color: var(--bad); border-radius: 999px; padding: 1px 8px; font-size: .78em; font-weight: 600; white-space: nowrap; }
+#offline-bar { cursor: default; }
