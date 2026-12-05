@@ -294,7 +294,7 @@
       if (fl.n >= 5 && Date.now() < (fl.t || 0) + 60000 * Math.min(10, fl.n - 4)) { var wt = Math.ceil(((fl.t || 0) + 60000 * Math.min(10, fl.n - 4) - Date.now()) / 1000); err.textContent = 'Muitas tentativas. Aguarde ' + wt + 's e tente de novo (ou use “Esqueci a senha”).'; btn.disabled = false; btn.textContent = old; return; }
       p = Promise.resolve(DB.signIn(email, pw)).then(function (r) { try { localStorage.removeItem('ft_fail'); } catch (e) { } return r; }, function (e) { try { localStorage.setItem('ft_fail', JSON.stringify({ n: (fl.n || 0) + 1, t: Date.now() })); } catch (x) { } throw e; });
     }
-    Promise.resolve(p).then(function (r) { if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = (e && e.message) || 'Não foi possível entrar.'; })
+    Promise.resolve(p).then(function (r) { if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = friendly(e); })
       .then(function () { var b = $('#auth-form button[type=submit]'); if (b) { b.disabled = false; b.textContent = old; } });
   }
 
@@ -1250,7 +1250,7 @@
 
   /* ================= Início ================= */
   A.applyTheme();
-  DB.init().then(function () {
+  (function initTry(n) { return DB.init().catch(function (e) { if (n > 0) return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return initTry(n - 1); }); throw Object.assign(new Error('Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.'), { pt: 1 }); }); })(2).then(function () {
     DB.onRecovery(function () {
       modal('<h2>Nova senha</h2><p class="sub">Escolha uma nova senha para entrar.</p><form id="recovery-form" novalidate style="margin-top:10px"><div class="fld"><label class="lab" for="rc-pw">Nova senha</label><input type="password" id="rc-pw" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></div><p class="err" id="rc-err" role="alert"></p><div class="foot"><button class="btn primary" type="submit">Salvar senha</button></div></form>', 'sm');
     });

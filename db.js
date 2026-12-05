@@ -287,7 +287,9 @@
     function colMissing(e, col) { return !!(e && new RegExp(col).test(e.message || '')); }
 
     return {
+      hasSb: function () { return !!sb; },
       init: function () {
+        if (sb) return Promise.resolve();
         var cdn = function () { return loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js'); };
         // usa a cópia do próprio site (vendor/supabase.js) só se supabase-config.js tiver SUPABASE_LOCAL = true: evita bloqueio de rastreamento do navegador; senão, CDN
         var p = window.supabase && window.supabase.createClient ? Promise.resolve() : (window.SUPABASE_LOCAL ? loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn) : cdn());
@@ -468,7 +470,14 @@
   // Erros de validação sempre chegam como promessa rejeitada (nunca estouram direto na tela)
   var SAFE = { signIn: 1, signUp: 1, reset: 1, addMember: 1, loadProfile: 1, updatePassword: 1, remove: 1, removeMember: 1, orphansInfo: 1, orphansFix: 1, notifAdd: 1, notifSave: 1, notifDel: 1, delAtt: 1, setDelPass: 1 };
   Object.keys(impl).forEach(function (k) {
-    DB[k] = SAFE[k] ? function () { try { return Promise.resolve(impl[k].apply(impl, arguments)); } catch (e) { return Promise.reject(e); } } : impl[k].bind(impl);
+    var NEEDSB = { signIn: 1, signUp: 1, reset: 1, updatePassword: 1, loadProfile: 1 };
+    DB[k] = SAFE[k] ? function () {
+      var a = arguments;
+      try {
+        if (useSb && NEEDSB[k] && impl.hasSb && !impl.hasSb()) return impl.init().then(function () { return impl[k].apply(impl, a); }, function () { return Promise.reject(Object.assign(new Error('Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.'), { pt: 1 })); });
+        return Promise.resolve(impl[k].apply(impl, a));
+      } catch (e) { return Promise.reject(e); }
+    } : impl[k].bind(impl);
   });
   DB.newId = nid;
 })();
