@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.8.3",
+    "date": "2026-12-09",
+    "titulo": "Correção ao entrar e criar conta",
+    "resumo": "Corrigido o aviso de falta de internet que aparecia mesmo com internet.",
+    "novidades": [],
+    "melhorias": [],
+    "correcoes": [
+      "Se o aparelho ficou com uma versão antiga guardada, o sistema se repara sozinho ao abrir."
+    ]
+  },
+  {
+    "version": "1.8.2",
+    "date": "2026-12-09",
+    "titulo": "Correção ao entrar e criar conta",
+    "resumo": "Corrigido o aviso de falta de internet que aparecia mesmo com internet.",
+    "novidades": [],
+    "melhorias": [],
+    "correcoes": [
+      "Corrigido o erro \"sem internet\" ao entrar ou criar conta mesmo estando conectado."
+    ]
+  },
+  {
     "version": "1.8.1",
     "date": "2026-12-09",
     "titulo": "Configurações mais organizadas",

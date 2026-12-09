@@ -1,5 +1,5 @@
 /* Service worker: deixa o app abrir mesmo sem internet (casca do app em cache). */
-var CACHE = 'acompanha-v28';
+var CACHE = 'acompanha-v30';
 var SHELL = ['./', 'index.html', 'styles.css', 'core.js', 'niches.js', 'views.js', 'agenda.js', 'tour.js', 'main.js', 'db.js', 'xlsx-lite.js', 'supabase-config.js', 'boot.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -16,7 +16,6 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.pathname.slice(-14) === 'changelog.json') return; // sempre da rede (aviso de versão nova)
   if (url.origin !== location.origin) { // guarda só a biblioteca do Supabase para abrir sem internet; o resto passa direto
-    if (/cdn\.jsdelivr\.net\/npm\/@supabase\//.test(req.url)) e.respondWith(fetch(req).then(function (res) { var cp = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, cp); }); return res; }).catch(function () { return caches.match(req); }));
     return;
   }
   // Rede primeiro (sempre pega a versão nova); se estiver offline, usa o cache

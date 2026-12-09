@@ -304,7 +304,19 @@
         var p = window.supabase && window.supabase.createClient ? Promise.resolve() : (window.SUPABASE_LOCAL ? loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn) : cdn());
         return p.then(function () {
           sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-        }).catch(function (e) { if (snapGet().user) { off = true; return; } throw e; });
+        }).catch(function (e) {
+          if (snapGet().user && navigator.onLine === false) { off = true; return; }
+          /* auto-reparo: se o navegador ficou com uma versão antiga/defeituosa guardada, limpa e recarrega uma vez */
+          var healed = false; try { healed = sessionStorage.getItem('ft_heal') === '1'; } catch (x) { }
+          if (!healed && navigator.onLine !== false) {
+            try { sessionStorage.setItem('ft_heal', '1'); } catch (x) { }
+            var done = function () { location.reload(); };
+            var u = navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : Promise.resolve();
+            u.then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; }).then(done, done);
+            return new Promise(function () { });
+          }
+          throw e;
+        });
       },
       onAuth: function (cb) {
         if (off) { var su = snapGet().user; lastUid = su.uid; window.addEventListener('online', function () { setTimeout(function () { location.reload(); }, 600); }); setTimeout(function () { cb(su); }, 0); return; }

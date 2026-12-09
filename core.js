@@ -67,7 +67,7 @@
 
   /* ---------- Datas e tempo ---------- */
   A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  A.VERSION = '1.8.1'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
+  A.VERSION = '1.8.3'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };
