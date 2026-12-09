@@ -133,7 +133,8 @@
     h += '<div class="nov-list">' + shown.map(function (v, i) {
       var latest = cl[0] === v, cur = v.version === A.VERSION, open = (q ? true : i === 0);
       var body = novList(v.novidades, 'nv', 'Novidades') + novList(v.melhorias, 'ml', 'Melhorias') + novList(v.correcoes, 'fx', 'Correções');
-      return '<details class="nov-v"' + (open ? ' open' : '') + '><summary><b>' + (v.titulo ? esc(v.titulo) + ' · ' : '') + 'v' + esc(v.version) + '</b>' + (latest ? '<span class="chip ok">Mais recente</span>' : '') + (cur ? '<span class="chip">Você está aqui</span>' : '') + '<small>Liberada em ' + esc(A.fmtDate(v.date)) + '</small></summary><div class="nov-b">' + (v.resumo ? '<p class="nov-rs">' + esc(v.resumo) + '</p>' : '') + body + '</div></details>';
+      var cnt = (v.novidades || []).length + (v.melhorias || []).length + (v.correcoes || []).length;
+      return '<details class="nov-v' + (latest ? ' latest' : '') + '"' + (open ? ' open' : '') + '><summary><span class="nov-vt"><b>' + esc(v.titulo || ('Versão v' + v.version)) + '</b><span class="nov-meta"><span class="chip ver">v' + esc(v.version) + '</span>' + (latest ? '<span class="chip ok">Mais recente</span>' : '') + (cur ? '<span class="chip">Você está aqui</span>' : '') + '<small>' + esc(A.fmtDate(v.date)) + ' · ' + cnt + (cnt === 1 ? ' item' : ' itens') + '</small></span>' + (v.resumo ? '<span class="nov-pv">' + esc(v.resumo) + '</span>' : '') + '</span><span class="set-ch">' + ic('chev') + '</span></summary><div class="nov-b">' + body + '</div></details>';
     }).join('') + '</div>';
     return h;
   };
@@ -743,6 +744,27 @@
       '<div class="row"><button class="btn" id="install-btn2" data-act="install"' + (S.installEvt ? '' : ' hidden') + '>Instalar como aplicativo</button><button class="btn danger" data-act="logout">' + ic('logout') + 'Sair</button></div>' +
       '<p class="sub" style="margin-top:10px">Para instalar no iPhone: abra no Safari &gt; Compartilhar &gt; “Adicionar à Tela de Início”. No Android/Chrome: menu &gt; “Instalar app”.</p></section>';
     return h + '</div>';
+  };
+  /* Configurações em gavetas (cada bloco abre e fecha), agrupadas por assunto */
+  var SET_GROUPS = [
+    ['Visual', 'Cores, tema e aparência', ['Aparência', 'Personalizar o visual', 'Deixar mais limpo', 'Cronômetro das tarefas']],
+    ['Avisos e internet', 'Notificações e uso sem internet', ['Notificações', 'Sincronização (uso sem internet)']],
+    ['Empresa e pessoas', 'Quem usa e como funciona', ['Empresa', 'Usuários', 'Minha equipe', 'Departamentos', 'Regras e permissões', 'Motivos de pausa', 'Modo de uso', 'Tipo de negócio']],
+    ['Segurança e dados', 'Senhas, exportação e conta', ['Segurança', 'Senha de exclusão', 'Manutenção dos dados', 'Dados', 'Minha conta']],
+    ['Ajuda e versão', 'Suporte, tour e atualizações', ['Versão e atualizações', 'Suporte', 'Ajuda']]
+  ];
+  var SET_DESC = { 'Aparência': 'Tema claro/escuro, cor e barra', 'Personalizar o visual': 'Temas prontos, fundo e cantos', 'Deixar mais limpo': 'Esconder o que você não usa', 'Cronômetro das tarefas': 'Como mostrar o tempo', 'Notificações': 'Avisos de prazo, som e celular', 'Sincronização (uso sem internet)': 'O que fazer quando a internet voltar', 'Empresa': 'Nome e logo', 'Usuários': 'Perfis e departamentos', 'Departamentos': 'Setores da empresa', 'Regras e permissões': 'O que cada perfil pode fazer', 'Motivos de pausa': 'Lista usada ao pausar', 'Modo de uso': 'Comum ou Avançado', 'Tipo de negócio': 'Campos e rotinas prontas', 'Segurança': 'Sair sozinho por inatividade', 'Senha de exclusão': 'Proteção ao excluir', 'Manutenção dos dados': 'Limpar dados soltos', 'Dados': 'Exportar para Excel', 'Minha conta': 'Seus dados e sair', 'Versão e atualizações': 'Ver novidades e verificar', 'Suporte': 'Fale com a gente', 'Ajuda': 'Tour guiado e ajuda' };
+  var _setHtml = A.settingsHtml;
+  A.settingsHtml = function () {
+    var raw = _setHtml(), k = raw.indexOf('<div class="settings">'), head = raw.slice(0, k), body = raw.slice(k + 22, raw.lastIndexOf('</div>'));
+    var cards = {}, order = [];
+    body = body.replace(/<section class="card"><h3>([\s\S]*?)<\/h3>([\s\S]*?)<\/section>/g, function (m, t, inner) { var key = t.replace(/<[^>]+>/g, '').split(' · ')[0].trim(); cards[key] = { t: t, inner: inner }; order.push(key); return ''; });
+    cards['Versão e atualizações'] = { t: 'Versão e atualizações', inner: '<div class="setting"><div class="tx"><b>Você está na versão v' + esc(A.VERSION) + '</b><span>' + (A.updAvailable && A.updAvailable() ? 'Tem versão nova disponível.' : 'Seu sistema está atualizado.') + '</span></div><div class="ctl"><a class="btn sm' + (A.updAvailable && A.updAvailable() ? ' primary' : '') + '" href="#novidades">Ver novidades</a></div></div>' }; order.push('Versão e atualizações');
+    var open = S.setOpen || (S.setOpen = {}), used = {}, out = '', n = 0;
+    var det = function (key) { var c = cards[key]; used[key] = 1; var o = open[key] != null ? open[key] : (key === 'Aparência' && !Object.keys(open).length); return '<details class="card set-d" data-k="' + esc(key) + '"' + (o ? ' open' : '') + '><summary><span class="set-t"><b>' + c.t + '</b><small>' + esc(SET_DESC[key] || '') + '</small></span><span class="set-ch">' + ic('chev') + '</span></summary><div class="set-b">' + c.inner + '</div></details>'; };
+    SET_GROUPS.forEach(function (g) { var ks = g[2].filter(function (x) { return cards[x]; }); if (!ks.length) return; out += '<h2 class="set-g">' + g[0] + '<small>' + g[1] + '</small></h2><div class="set-l">' + ks.map(det).join('') + '</div>'; });
+    var rest = order.filter(function (x) { return !used[x]; }); if (rest.length) out += '<h2 class="set-g">Outros</h2><div class="set-l">' + rest.map(det).join('') + '</div>';
+    return head + '<div class="settings set-acc">' + body + out + '</div>';
   };
   /* Supervisor: usuários do próprio departamento */
   A.myTeamHtml = function () {

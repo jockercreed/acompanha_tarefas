@@ -1210,6 +1210,7 @@
     }
   });
 
+  document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.classList && d.classList.contains('set-d')) { (S.setOpen = S.setOpen || {})[d.getAttribute('data-k')] = d.open; } }, true);
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (el.hasAttribute('data-cf') && el.tagName === 'SELECT') { var ni = $('[data-cfnew="' + el.getAttribute('data-cf') + '"]'); if (ni) { ni.hidden = el.value !== '__new'; if (!ni.hidden) ni.focus(); } }

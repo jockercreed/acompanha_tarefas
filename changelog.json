@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.8.1",
+    "date": "2026-12-09",
+    "titulo": "Configurações mais organizadas",
+    "resumo": "A tela de Configurações agora tem gavetas: abra só o que precisa.",
+    "novidades": [],
+    "melhorias": [
+      "Configurações separadas por assunto (Visual, Avisos, Empresa, Segurança e Ajuda), cada uma em uma gaveta que abre e fecha.",
+      "Novo bloco Versão e atualizações nas Configurações, para ver as novidades e saber se o sistema está atualizado."
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-12-09",
     "titulo": "Agora funciona sem internet",
@@ -28,7 +39,9 @@
       "Cronômetro e tempos nunca saem do cartão da tarefa.",
       "Ao editar tarefas antigas, o responsável atual nunca some e dá para escolher pessoas de fora da equipe.",
       "Tema e preferências não se perdem mais ao recarregar rapidamente."
-    ]
+    ],
+    "titulo": "Agenda, menu em gaveta e e-mail",
+    "resumo": "Veja o que fazer em cada dia na Agenda e envie tarefas por e-mail."
   },
   {
     "version": "1.6.0",
@@ -41,7 +54,9 @@
     "melhorias": [
       "Textos muito longos não estouram mais a tela.",
       "Reforço de segurança no banco de dados para o perfil Funcionário."
-    ]
+    ],
+    "titulo": "Nova tela Hoje",
+    "resumo": "Seu dia em um só lugar: o que está em andamento, atrasado e para fazer."
   },
   {
     "version": "1.5.0",
@@ -52,6 +67,8 @@
     ],
     "melhorias": [
       "Dashboard passa a contar corretamente as tarefas de pessoas removidas."
-    ]
+    ],
+    "titulo": "Avisos das tarefas",
+    "resumo": "Quem recebe uma tarefa é avisado na hora e acompanha as mudanças."
   }
 ]
