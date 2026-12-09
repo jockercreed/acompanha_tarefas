@@ -239,6 +239,13 @@
     function qSet(a) { try { localStorage.setItem(QK, JSON.stringify(a)); } catch (e) { } }
     function isNet(e) { return !!e && (e instanceof TypeError || /failed to fetch|network|load failed|fetch|timeout/i.test((e.message || '') + ' ' + (e.name || ''))); }
     var QCOLL = { tasks: 1, comments: 1 }, qSeen = {};
+    /* cópia local dos dados: permite abrir o app sem internet (somente depois de já ter entrado uma vez) */
+    var SNK = 'ft_snap', off = false, snapMem = null, snapT = null;
+    function snapGet() { if (snapMem) return snapMem; try { snapMem = JSON.parse(localStorage.getItem(SNK) || 'null'); } catch (e) { } return snapMem || (snapMem = { d: {} }); }
+    function snapSave() { clearTimeout(snapT); snapT = setTimeout(function () { try { localStorage.setItem(SNK, JSON.stringify(snapMem)); } catch (e) { try { var m = snapMem; m.d = {}; localStorage.setItem(SNK, JSON.stringify({ user: m.user, profile: m.profile, d: {} })); } catch (x) { } } }, 700); }
+    function snapPut(k, v) { snapGet()[k] = v; snapSave(); }
+    function snapClear() { snapMem = { d: {} }; clearTimeout(snapT); try { localStorage.removeItem(SNK); } catch (e) { } }
+    function offErr() { return Object.assign(new Error('Você está sem internet. Esta ação precisa de conexão.'), { pt: 1 }); }
     function qEvent(o) { try { window.dispatchEvent(new CustomEvent('ft-queue', { detail: o || {} })); } catch (e) { } }
     function rawSave(wid, coll, row) {
       return Promise.resolve(sb.from(coll).update({ data: row, updated_at: new Date().toISOString() }).eq('wid', wid).eq('id', row.id).select('id')).then(function (r) {
@@ -287,19 +294,22 @@
     function colMissing(e, col) { return !!(e && new RegExp(col).test(e.message || '')); }
 
     return {
-      hasSb: function () { return !!sb; },
+      hasSb: function () { return !!sb || off; },
+      isOff: function () { return off; },
       init: function () {
         if (sb) return Promise.resolve();
+        if (navigator.onLine === false && snapGet().user && !(window.supabase && window.supabase.createClient)) { off = true; return Promise.resolve(); }
         var cdn = function () { return loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + V + '/dist/umd/supabase.js'); };
         // usa a cópia do próprio site (vendor/supabase.js) só se supabase-config.js tiver SUPABASE_LOCAL = true: evita bloqueio de rastreamento do navegador; senão, CDN
         var p = window.supabase && window.supabase.createClient ? Promise.resolve() : (window.SUPABASE_LOCAL ? loadScript('vendor/supabase.js').then(function () { if (!(window.supabase && window.supabase.createClient)) return cdn(); }, cdn) : cdn());
         return p.then(function () {
           sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-        });
+        }).catch(function (e) { if (snapGet().user) { off = true; return; } throw e; });
       },
       onAuth: function (cb) {
+        if (off) { var su = snapGet().user; lastUid = su.uid; window.addEventListener('online', function () { setTimeout(function () { location.reload(); }, 600); }); setTimeout(function () { cb(su); }, 0); return; }
         sb.auth.onAuthStateChange(function (ev, session) {
-          lastUid = session && session.user ? session.user.id : null; if (lastUid) setTimeout(function () { if (autoOn()) flushQueue(); else if (qGet().length) qEvent({ pending: qGet().length, ask: true }); }, 1200);
+          lastUid = session && session.user ? session.user.id : null; if (session && session.user) snapPut('user', { uid: session.user.id, email: session.user.email }); if (lastUid) setTimeout(function () { if (autoOn()) flushQueue(); else if (qGet().length) qEvent({ pending: qGet().length, ask: true }); }, 1200);
           if (ev === 'PASSWORD_RECOVERY') { if (recoveryCb) setTimeout(recoveryCb, 0); }
           cb(session && session.user ? { uid: session.user.id, email: session.user.email } : null);
         });
@@ -332,13 +342,17 @@
           if (!r.data.session) return 'confirm'; // confirmação de e-mail ligada: a pessoa precisa clicar no link
         });
       },
-      signOut: function () { return sb.auth.signOut(); },
+      signOut: function () { snapClear(); if (off) { setTimeout(function () { location.reload(); }, 50); return Promise.resolve(); } return sb.auth.signOut(); },
       reset: function (email) { return wrap(sb.auth.resetPasswordForEmail((email || '').trim(), { redirectTo: location.origin + location.pathname })); },
       updatePassword: function (pw) {
         if ((pw || '').length < 8) fail('A senha precisa ter pelo menos 8 caracteres.');
         return wrap(sb.auth.updateUser({ password: pw, data: { mustPw: false } }));
       },
       loadProfile: function (uid) {
+        if (off) return Promise.resolve(snapGet().profile || null);
+        return this._lp(uid).then(function (p) { if (p) snapPut('profile', p); return p; });
+      },
+      _lp: function (uid) {
         return wrap(sb.rpc('ensure_profile')).then(function (r) {
           var p = r.data; if (Array.isArray(p)) p = p[0];
           if (!(p && p.id)) return null;
@@ -353,6 +367,15 @@
           var m = {}; rows = rows.slice(); rows.forEach(function (r, i) { m[r.id] = i; });
           q.forEach(function (x) { if (m[x.row.id] != null) rows[m[x.row.id]] = x.row; else { m[x.row.id] = rows.length; rows.push(x.row); } }); return rows;
         }
+        var snapD = function () { var d = snapGet().d; return d[wid] || (d[wid] = {}); };
+        if (off) {
+          var deliver = function (c) { var rows = snapD()[c]; if (rows === undefined || !cb[c]) return; cb[c](c === 'ws' || c === 'notifs' ? rows : overlay(c, rows)); };
+          var offAll = ['ws', 'members', 'invites', 'tasks', 'fields', 'teams', 'people', 'departments', 'comments', 'recurring', 'notifs'];
+          offAll.forEach(function (c) { if (snapD()[c] === undefined && cb[c] && c !== 'ws') cb[c]([]); else deliver(c); });
+          active = { refresh: deliver, push: deliver };
+          return function () { active = null; };
+        }
+        (function () { var raw = cb; cb = {}; Object.keys(raw).forEach(function (k) { cb[k] = typeof raw[k] === 'function' && k !== 'error' ? function (v) { try { snapD()[k] = v; snapSave(); } catch (e) { } return raw[k].apply(null, arguments); } : raw[k]; }); })();
         function fetchOne(c) {
           if (navigator.onLine === false) return;
           var q, my = seqs[c] = (seqs[c] || 0) + 1, stale = function () { return closed || my !== seqs[c]; }; // ignora respostas antigas que chegam fora de ordem
@@ -385,7 +408,8 @@
       },
       save: function (wid, coll, obj) {
         var row = clean(obj);
-        if (QCOLL[coll] && navigator.onLine === false) return enqueue(wid, coll, row);
+        if (off && !QCOLL[coll]) return Promise.reject(offErr());
+        if (QCOLL[coll] && (navigator.onLine === false || off)) return enqueue(wid, coll, row);
         // atualiza primeiro (respeita as regras de técnico); se não existir, insere
         return rawSave(wid, coll, row).catch(function (e) {
           if (QCOLL[coll] && isNet(e)) return enqueue(wid, coll, row);
@@ -479,5 +503,8 @@
       } catch (e) { return Promise.reject(e); }
     } : impl[k].bind(impl);
   });
+  if (useSb) { var OFFOK = { hasSb: 1, isOff: 1, init: 1, onAuth: 1, onRecovery: 1, loadProfile: 1, listen: 1, save: 1, signOut: 1, _lp: 1 };
+    Object.keys(impl).forEach(function (k) { if (OFFOK[k]) return; var orig = DB[k]; DB[k] = function () { if (impl.isOff && impl.isOff()) return Promise.reject(Object.assign(new Error('Você está sem internet. Esta ação precisa de conexão.'), { pt: 1 })); return orig.apply(this, arguments); }; }); }
+  DB.isOffline = function () { return !!(impl.isOff && impl.isOff()); };
   DB.newId = nid;
 })();

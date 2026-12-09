@@ -41,6 +41,7 @@
     mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     chev: '<path d="M6 9l6 6 6-6"/>',
+    spark: '<path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z"/>',
     today: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4M16 2v4"/><circle cx="12" cy="15.5" r="2"/>',
     tasks: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>',
     dash: '<path d="M3 3v18h18M7 15v3M12 9v9M17 5v13"/>',
@@ -66,6 +67,7 @@
 
   /* ---------- Datas e tempo ---------- */
   A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  A.VERSION = '1.8.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };

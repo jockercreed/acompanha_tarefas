@@ -32,6 +32,7 @@
     var Q = [
       ['Como inicio, pauso e concluo uma tarefa?', 'No cartão da tarefa toque em Iniciar. Para parar um momento use Pausar e escolha o motivo. Ao terminar toque em Concluir.'],
       ['Para que serve o checklist, as fotos e os comentários?', 'Toque no título da tarefa para abrir os detalhes. Lá você marca etapas, anexa fotos do serviço e conversa com a equipe.'],
+      ['Como sei que saiu versão nova?', 'Aparece um aviso no topo com o botão Atualizar agora. Em Mais > Novidades você vê o histórico do que mudou em cada versão.'],
       ['Posso usar sem internet?', 'Dá para abrir o sistema e continuar registrando tarefas: o que você fizer fica guardado no aparelho (aparece um aviso no topo) e é enviado sozinho quando a internet voltar.'],
       ['Como mando uma tarefa ou relatório por e-mail?', 'Abra os Detalhes da tarefa e toque em E-mail (ou em Relatórios > E-mail). Abrimos o seu app de e-mail com o texto pronto; é só escolher o destinatário.'],
       ['O que é a aba Agenda?', 'Um calendário com visão de Dia, Semana e Mês mostrando que atividade será feita em cada data e horário. Toque num horário vazio para criar tarefa ali.'],

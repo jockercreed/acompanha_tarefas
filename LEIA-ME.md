@@ -198,3 +198,19 @@ No computador ficam à vista Hoje, Tarefas, Agenda e Dashboard; o resto (Relató
 ### Erros, suporte e sincronização
 - Erros técnicos (banco, rede, falhas inesperadas) **nunca** aparecem para o usuário: ele vê "Algo deu errado do nosso lado. Entre em contato com o suporte: (71) 98475-6524." (troque o número em `window.SUPPORT_PHONE`, no `supabase-config.js`). O detalhe técnico fica só no console (nível "Verbose/Debug").
 - **Sincronização sem internet** (Configurações > Sincronização): o usuário escolhe *Perguntar antes de enviar* (padrão) ou *Enviar automaticamente*, e depois de quanto tempo a pergunta aparece (na hora, 1, 5, 15 ou 30 min). A pergunta lista o que foi feito, avisa se alguém mudou o mesmo item no sistema enquanto isso e oferece **Sincronizar**, **Depois** ou **Descartar**.
+
+### Atualizações (aviso de versão nova)
+- Em **Mais > Novidades** o usuário vê a versão atual, o histórico (Novidades, Melhorias, Correções) com busca, e um selo "Mais recente".
+- Quando você publica uma versão nova, quem está com o sistema aberto vê um aviso no topo com **Atualizar agora** (confere ao abrir, ao voltar para a aba e a cada 10 minutos). Há também um ponto vermelho no menu.
+- Para lançar: `node lancar-versao.js 1.8.0 "Nova função X" "Nova função Y" --melhoria "Ajuste Z" --correcao "Erro W"` (atualiza `core.js`, `sw.js` e `changelog.json`), depois commit e push. Pode também editar o `changelog.json` à mão; a primeira entrada é sempre a mais recente, e o número precisa ser o mesmo de `A.VERSION` em `core.js`.
+
+
+### Como publicar uma atualização (passo a passo)
+1. Na pasta do projeto rode: `node lancar-versao.js --titulo "Título curto" --resumo "Uma frase simples" --novidade "O que mudou" --melhoria "Algo melhorado"` (a versão sobe sozinha; use `--pequena` para correções pequenas).
+2. Envie os arquivos para o GitHub (commit + push, ou arraste a pasta pelo site do GitHub).
+3. A Vercel, ligada ao repositório, publica sozinha em ~1 minuto. Não precisa fazer mais nada nela.
+4. Quem estiver com o sistema aberto vê o aviso com o título e **Atualizar agora** ou **Depois** (a pessoa decide na hora). Quem escolher "Depois" é avisada de novo mais tarde.
+5. Se mudou o banco, rode também o `atualizar-banco.sql` no Supabase.
+
+### Uso sem internet
+O sistema guarda uma cópia dos dados no aparelho depois do primeiro login. Sem internet ele abre direto, mostra as tarefas e guarda o que for criado/editado (tarefas e comentários); o que precisa de internet (equipes, pessoas, configurações) avisa com mensagem simples. Ao sair da conta a cópia local é apagada.

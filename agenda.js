@@ -96,6 +96,7 @@
     return h + '</div></div>';
   }
   A.agendaHtml = function (now) {
+    if (!S.me || !S.ws) return '';
     var a = S.ag, h = '<div class="page-h"><div><h1>Agenda</h1><p>Veja o que será feito em cada dia e horário.</p></div><div class="row">' +
       (A.adv() ? '<div class="seg"><button data-act="ag-mine" data-v="1" aria-pressed="' + !!a.mine + '">Minhas</button><button data-act="ag-mine" data-v="0" aria-pressed="' + !a.mine + '">Todas</button></div>' : '') +
       (A.canCreate() ? '<button class="btn primary" data-act="ag-new" data-date="' + A.today() + '">' + ic('plus') + 'Nova tarefa</button>' : '') + '</div></div>';

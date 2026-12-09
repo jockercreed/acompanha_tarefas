@@ -104,7 +104,7 @@
   };
 
   /* ---------- Cabeçalho / navegação ---------- */
-  var NAV = [['hoje', 'Hoje', 'today'], ['tarefas', 'Tarefas', 'tasks'], ['agenda', 'Agenda', 'cal'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
+  var NAV = [['hoje', 'Hoje', 'today'], ['tarefas', 'Tarefas', 'tasks'], ['agenda', 'Agenda', 'cal'], ['dashboard', 'Dashboard', 'dash'], ['relatorios', 'Relatórios', 'report'], ['equipes', 'Equipes', 'team'], ['novidades', 'Novidades', 'spark'], ['campos', 'Campos', 'fields'], ['config', 'Ajustes', 'settings']];
   A.canView = function (v) {
     if (v === 'dashboard') return A.isGestor() || A.isSup() || !!A.rules().empDash;
     if (v === 'relatorios') return A.isGestor() || A.isSup() || !!A.rules().empReports;
@@ -113,24 +113,48 @@
     if (v === 'rotinas') return A.adv() && (A.isGestor() || A.isSup());
     return true;
   };
+  /* ---- Atualizações / novidades (histórico de versões, estilo "Atualização disponível") ---- */
+  function vcmp(a, b) { var x = String(a).split('.'), y = String(b).split('.'); for (var i = 0; i < 3; i++) { var d = (+x[i] || 0) - (+y[i] || 0); if (d) return d; } return 0; }
+  A.vcmp = vcmp;
+  A.updAvailable = function () { return !!(S.changelog && S.changelog.length && vcmp(S.changelog[0].version, A.VERSION) > 0); };
+  A.novDot = function () { var seen = null; try { seen = localStorage.getItem('ft_nov_seen'); if (seen == null) { localStorage.setItem('ft_nov_seen', A.VERSION); seen = A.VERSION; } } catch (e) { seen = A.VERSION; } return A.updAvailable() || vcmp(A.VERSION, seen) > 0; };
+  A.updBannerHtml = function () {
+    if (!A.updAvailable() || S.updHide === S.changelog[0].version) return '';
+    return '<div class="upd-bar" role="status"><span class="upd-ic">' + ic('spark') + '</span><div class="upd-tx"><b>' + (S.changelog[0].titulo ? esc(S.changelog[0].titulo) : 'Nova versão disponível: v' + esc(S.changelog[0].version)) + '</b><span>' + esc(S.changelog[0].resumo || 'Atualize para aproveitar as novidades.') + '</span></div><div class="upd-bt"><button class="btn sm primary" data-act="upd-now">Atualizar agora</button><button class="btn sm" data-act="upd-see">Ver novidades</button><button class="icon-btn" data-act="upd-later" aria-label="Depois">' + ic('x') + '</button></div></div>';
+  };
+  function novList(arr, ico, title) { return arr && arr.length ? '<div class="nov-sec"><span class="nov-tag ' + ico + '">' + title + '</span><ul>' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : ''; }
+  A.novHtml = function () {
+    var cl = S.changelog || [], q = (S.novQ || '').toLowerCase().trim(), avail = A.updAvailable(), h = '';
+    h += '<div class="page-h"><div><h1>Atualizações</h1><p>Novidades e melhorias de cada versão.</p></div><input type="search" id="nov-q" placeholder="Buscar por funcionalidades" value="' + esc(S.novQ || '') + '" aria-label="Buscar nas atualizações"></div>';
+    h += '<div class="nov-hero' + (avail ? ' up' : '') + '"><span class="nov-ic">' + ic(avail ? 'spark' : 'check') + '</span><div><h2>' + (avail ? 'Atualização disponível' : 'Seu sistema está atualizado') + '</h2><p>Você está na versão <b>v' + esc(A.VERSION) + '</b>.' + (avail ? ' Atualize seu sistema e aproveite todas as novidades que preparamos para você.' : '') + '</p></div>' + (avail ? '<button class="btn primary" data-act="upd-now">Atualizar agora (v' + esc(cl[0].version) + ')</button>' : '<button class="btn" data-act="upd-check">Verificar agora</button>') + '</div>';
+    var shown = cl.filter(function (v) { return !q || JSON.stringify(v).toLowerCase().indexOf(q) >= 0; });
+    if (!cl.length) return h + '<div class="empty"><h3>Histórico indisponível</h3><p>Não foi possível carregar a lista de versões agora.</p></div>';
+    if (!shown.length) return h + '<div class="empty"><h3>Nada encontrado</h3></div>';
+    h += '<div class="nov-list">' + shown.map(function (v, i) {
+      var latest = cl[0] === v, cur = v.version === A.VERSION, open = (q ? true : i === 0);
+      var body = novList(v.novidades, 'nv', 'Novidades') + novList(v.melhorias, 'ml', 'Melhorias') + novList(v.correcoes, 'fx', 'Correções');
+      return '<details class="nov-v"' + (open ? ' open' : '') + '><summary><b>' + (v.titulo ? esc(v.titulo) + ' · ' : '') + 'v' + esc(v.version) + '</b>' + (latest ? '<span class="chip ok">Mais recente</span>' : '') + (cur ? '<span class="chip">Você está aqui</span>' : '') + '<small>Liberada em ' + esc(A.fmtDate(v.date)) + '</small></summary><div class="nov-b">' + (v.resumo ? '<p class="nov-rs">' + esc(v.resumo) + '</p>' : '') + body + '</div></details>';
+    }).join('') + '</div>';
+    return h;
+  };
   A.navItems = function () { return NAV.filter(function (n) { return A.canView(n[0]); }); };
   A.chromeHtml = function () {
-    var items = A.navItems(), prim = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, 4), rest = items.filter(function (n) { return prim.indexOf(n) < 0; });
-    var mob = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, 3), inRest = rest.some(function (n) { return n[0] === S.view; }), inMob = mob.some(function (n) { return n[0] === S.view; });
+    var items = A.navItems(), prim = items.filter(function (n) { return (n[0] !== 'config' && n[0] !== 'novidades'); }).slice(0, 4), rest = items.filter(function (n) { return prim.indexOf(n) < 0; });
+    var mob = items.filter(function (n) { return (n[0] !== 'config' && n[0] !== 'novidades'); }).slice(0, 3), inRest = rest.some(function (n) { return n[0] === S.view; }), inMob = mob.some(function (n) { return n[0] === S.view; });
     var link = function (n, lab) { return '<a class="tab" href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + lab + '</a>'; };
     return {
-      tabs: prim.map(function (n) { return link(n, n[1]); }).join('') + '<button type="button" class="tab more" data-act="menu" aria-haspopup="true" aria-expanded="' + !!S.menuOpen + '"' + (inRest ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Mais' + ic('chev') + '</button>',
-      bottom: mob.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + n[1] + '</a>'; }).join('') + '<button type="button" data-act="menu" aria-expanded="' + !!S.menuOpen + '"' + (!inMob ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Menu</button>',
+      tabs: prim.map(function (n) { return link(n, n[1]); }).join('') + '<button type="button" class="tab more" data-act="menu" aria-haspopup="true" aria-expanded="' + !!S.menuOpen + '"' + (inRest ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Mais' + (A.novDot() ? '<i class="dot"></i>' : '') + ic('chev') + '</button>',
+      bottom: mob.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + n[1] + '</a>'; }).join('') + '<button type="button" data-act="menu" aria-expanded="' + !!S.menuOpen + '"' + (!inMob ? ' aria-current="page"' : '') + '>' + ic('menu') + 'Menu' + (A.novDot() ? '<i class="dot"></i>' : '') + '</button>',
       brand: (S.ws.logo ? '<img src="' + esc(A.safeImg(S.ws.logo)) + '" alt="">' : '<span class="logo">' + ic('tasks') + '</span>') + '<span class="nm">' + esc(S.ws.name || A.appName) + '</span>'
     };
   };
   /* Gaveta de navegação: dropdown no computador, folha que sobe no celular */
   A.menuHtml = function () {
     if (!S.menuOpen) return '';
-    var items = A.navItems(), prim = items.filter(function (n) { return n[0] !== 'config'; }).slice(0, A.mobileNav ? 3 : 4);
-    var big = window.matchMedia && matchMedia('(max-width: 860px)').matches, list = big ? items : items.filter(function (n) { return n[0] === 'config' || items.filter(function (m) { return m[0] !== 'config'; }).slice(0, 4).indexOf(n) < 0; });
+    var items = A.navItems(), prim = items.filter(function (n) { return (n[0] !== 'config' && n[0] !== 'novidades'); }).slice(0, A.mobileNav ? 3 : 4);
+    var big = window.matchMedia && matchMedia('(max-width: 860px)').matches, list = big ? items : items.filter(function (n) { return (n[0] === 'config' || n[0] === 'novidades') || items.filter(function (m) { return (m[0] !== 'config' && m[0] !== 'novidades'); }).slice(0, 4).indexOf(n) < 0; });
     var h = '<div class="menu-back" data-act="menu-close"></div><div class="menu-panel" role="dialog" aria-label="Menu"><div class="menu-h"><div class="menu-me"><span class="av">' + (A.photoOf(S.me.uid) ? '<img src="' + esc(A.safeImg(A.photoOf(S.me.uid))) + '" alt="">' : esc((S.me.name || '?').charAt(0).toUpperCase())) + '</span><div><b>' + esc(S.me.name || '') + '</b><small>' + esc((S.ws.name || '') + (S.me.role === 'gestor' ? ' · gestor' : S.me.role === 'supervisor' ? ' · supervisor' : '')) + '</small></div></div><button class="icon-btn" data-act="menu-close" aria-label="Recolher menu">' + ic('x') + '</button></div><div class="menu-grid">' +
-      list.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + '<span>' + (n[0] === 'config' ? 'Configurações' : n[1]) + '</span></a>'; }).join('') + '</div>' +
+      list.map(function (n) { return '<a href="#' + n[0] + '"' + (S.view === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + '<span>' + (n[0] === 'config' ? 'Configurações' : n[1]) + '</span>' + (n[0] === 'novidades' && A.novDot() ? '<i class="dot"></i>' : '') + '</a>'; }).join('') + '</div>' +
       '<div class="menu-f">' + (S.installEvt ? '<button class="btn sm" data-act="install">Instalar app</button>' : '') + '<button class="btn sm" data-act="theme">' + ic(A.isDark() ? 'sun' : 'moon') + (A.isDark() ? 'Tema claro' : 'Tema escuro') + '</button><button class="btn sm" data-act="logout">' + ic('logout') + 'Sair</button></div></div>';
     return h;
   };

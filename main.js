@@ -253,7 +253,7 @@
     var lk = !!(S.ws.rules && S.ws.rules.delLock); if (S.ready.ws && lk !== lastLock) { lastLock = lk; loadDel(); }
     if (!shown) {
       shown = true; $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false;
-      seedDefaults(); route(true); checkAlerts(true); return;
+      seedDefaults(); route(true); checkAlerts(true); checkUpdate(); return;
     }
     seedDefaults(); render(); checkAlerts(); refreshDetail(); genRoutines();
   }
@@ -303,7 +303,7 @@
   function renderChrome() {
     var c = A.chromeHtml(), al = A.alerts(now());
     var setH = function (el, h) { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
-    setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand); setH($('#menu-root'), A.menuHtml());
+    setH($('#tabs'), c.tabs); setH($('#bottom'), c.bottom); setH($('#brand'), c.brand); setH($('#menu-root'), A.menuHtml()); setH($('#upd-root'), A.updBannerHtml());
     var nLate = al.late.length, nSoon = al.soon.length, n = nLate + nSoon + A.pending().length + A.unreadN();
     setH($('#bell-btn'), ic('bell') + (n ? '<span class="badge' + (nLate ? '' : ' soft') + '">' + (n > 99 ? '99+' : n) + '</span>' : ''));
     $('#bell-btn').setAttribute('aria-label', 'Notificações' + (n ? ' (' + n + ' pendentes)' : ''));
@@ -326,6 +326,7 @@
     if (S.view === 'tarefas') html = A.tasksHtml(t);
     else if (S.view === 'hoje') html = A.hojeHtml(t);
     else if (S.view === 'agenda') html = A.agendaHtml(t);
+    else if (S.view === 'novidades') html = A.novHtml();
     else if (S.view === 'dashboard') html = A.canView('dashboard') ? A.dashHtml(t) : '<div class="empty"><h3>Sem acesso ao Dashboard</h3></div>';
     else if (S.view === 'relatorios') html = A.canView('relatorios') ? A.reportHtml(t) : '<div class="empty"><h3>Sem acesso aos Relatórios</h3></div>';
     else if (S.view === 'rotinas') html = A.canView('rotinas') ? A.routinesHtml() : '<div class="empty"><h3>Só gestor e supervisor editam rotinas</h3></div>';
@@ -340,10 +341,30 @@
     if (fid && $('#' + fid) && ae.tagName !== 'BODY') { var n = $('#' + fid); n.focus(); try { if (ss != null) n.setSelectionRange(ss, ss); } catch (e) { } }
     var li = $('#install-btn2'); if (li) li.hidden = !S.installEvt;
   }
+  /* ---- Atualizações: confere se saiu versão nova (changelog.json no site) ---- */
+  function checkUpdate(manual) {
+    if (navigator.onLine === false) { if (manual) toast('Sem internet para verificar agora'); return Promise.resolve(); }
+    return fetch('changelog.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
+      if (!Array.isArray(list)) return; list = list.filter(function (v) { return v && v.version; }).sort(function (a, b) { return A.vcmp(b.version, a.version); });
+      var was = A.updAvailable(); S.changelog = list; renderChrome();
+      if (S.view === 'novidades') render(true);
+      if (manual) toast(A.updAvailable() ? 'Há uma versão nova disponível' : 'Você já está na versão mais recente');
+      else if (!was && A.updAvailable()) { /* banner já aparece via renderChrome */ }
+    }).catch(function () { if (manual) toast('Não foi possível verificar agora. Tente de novo em instantes.', 'warn'); });
+  }
+  A.checkUpdate = checkUpdate;
+  A.applyUpdate = function () {
+    busy(1, 'Atualizando…');
+    var done = function () { location.reload(); };
+    Promise.resolve().then(function () { return navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
+      .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; }).then(done, done);
+  };
+  setInterval(function () { if (S.me && document.visibilityState === 'visible') checkUpdate(); }, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (S.me && document.visibilityState === 'visible') checkUpdate(); });
   function route(full) {
     var h = (location.hash || '').slice(1), ok = A.navItems().map(function (n) { return n[0]; }); if (A.canView('rotinas')) ok.push('rotinas');
     if (ok.indexOf(h) < 0) h = ok.indexOf(A.prefs.startView) >= 0 ? A.prefs.startView : 'tarefas';
-    S.view = h; S.confirmDel = null; S.menuOpen = false; render(true); if (full !== 'keep') window.scrollTo(0, 0);
+    S.view = h; S.confirmDel = null; S.menuOpen = false; if (h === 'novidades') { try { localStorage.setItem('ft_nov_seen', A.VERSION); } catch (e) { } } render(true); if (full !== 'keep') window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', function () { if (S.me && shown) route(); });
 
@@ -955,13 +976,17 @@
         ask('Concluir ' + bn.length + ' tarefa(s)?', function () { var tt = now(); bn.forEach(function (t) { closeSeg(t, tt); t.status = 'done'; t.doneAt = tt; delete t.returned; A.logT(t, 'concluiu a tarefa', '(em lote)'); saveTask(t); }); S.sel = {}; render(true); toast(bn.length + ' tarefa(s) concluída(s)'); }, { title: 'Concluir em lote', ok: 'Concluir' }); break; }
       case 'bk-del': { var bx = selT(A.canDelete); if (!bx.length) { toast('Você não pode excluir essas tarefas.', 'warn'); break; }
         delGuard('Excluir tarefas', function (pw) { return Promise.all(bx.map(function (t) { return DB.remove(S.wid, 'tasks', t.id, pw); })).then(function () { S.sel = {}; render(true); toast(bx.length + ' tarefa(s) excluída(s)'); }); }, { confirm: 'Excluir ' + bx.length + ' tarefa(s)? Não dá para desfazer.' }); break; }
+      case 'upd-now': A.applyUpdate(); break;
+      case 'upd-see': location.hash = '#novidades'; break;
+      case 'upd-later': S.updHide = S.changelog && S.changelog[0] ? S.changelog[0].version : null; renderChrome(); break;
+      case 'upd-check': checkUpdate(true); break;
       case 'ag-mode': S.ag.mode = el.getAttribute('data-v'); render(true); break;
       case 'ag-prev': A.agShift(-1); render(true); break;
       case 'ag-next': A.agShift(1); render(true); break;
       case 'ag-today': S.ag.day = A.today(); render(true); break;
       case 'ag-mine': S.ag.mine = el.getAttribute('data-v') === '1'; render(true); break;
       case 'ag-go-day': S.ag.day = el.getAttribute('data-date'); S.ag.mode = 'day'; render(true); break;
-      case 'ag-new': { if (!A.canCreate()) break; var agd = el.getAttribute('data-date'), agh = el.getAttribute('data-h'), pre = { date: agd };
+      case 'ag-new': { if (!S.me || !A.canCreate()) break; var agd = el.getAttribute('data-date'), agh = el.getAttribute('data-h'), pre = { date: agd };
         if (agh != null && agh !== '') { var hh = +agh; pre.ps = ('0' + hh).slice(-2) + ':00'; pre.pe = ('0' + Math.min(23, hh + 1)).slice(-2) + (hh >= 23 ? ':59' : ':00'); }
         taskForm(null, 'new', pre); break; }
       case 'h-scope': S.hojeAll = el.getAttribute('data-v') === 'all'; render(true); break;
@@ -1238,6 +1263,7 @@
     var el = e.target;
     if (el.closest && el.closest('#modal-root') && !el.closest('.modal.detail')) S.mDirty = true;
     if (el.id === 't-q') { S.f.q = el.value; render(); }
+    if (el.id === 'nov-q') { S.novQ = el.value; render(true); var nq = $('#nov-q'); if (nq) { nq.focus(); try { nq.setSelectionRange(nq.value.length, nq.value.length); } catch (x) { } } }
     if (el.type === 'range' && el.hasAttribute('data-pref')) { var ro2 = {}, rk2 = el.getAttribute('data-pref'); ro2[rk2] = parseInt(el.value, 10); A.savePrefs(ro2, true); var rv = document.getElementById('rv-' + rk2); if (rv) rv.textContent = el.value + (rk2 === 'bgBlur' || rk2 === 'radius' ? 'px' : '%'); return; }
     if (el.type === 'color' && el.hasAttribute('data-pref')) { var o = {}; o[el.getAttribute('data-pref')] = el.value; A.savePrefs(o); renderChrome(); }
   });

@@ -1,0 +1,57 @@
+[
+  {
+    "version": "1.8.0",
+    "date": "2026-12-09",
+    "titulo": "Agora funciona sem internet",
+    "resumo": "Abra o Acompanha mesmo sem sinal e continue trabalhando. Quando a internet voltar, você escolhe se envia tudo.",
+    "novidades": [
+      "Abrir o sistema sem internet: suas tarefas já carregadas continuam aparecendo.",
+      "Tarefas e comentários feitos sem sinal ficam guardados e são enviados quando a internet voltar (o sistema pergunta antes)."
+    ],
+    "melhorias": [
+      "Você escolhe quando atualizar: aparece um aviso com os botões Atualizar agora ou Depois.",
+      "Textos da lista de atualizações mais simples de entender."
+    ]
+  },
+  {
+    "version": "1.7.0",
+    "date": "2026-12-08",
+    "novidades": [
+      "Nova aba Agenda (Dia, Semana e Mês): veja que atividade será feita em cada data e horário. Toque num horário vazio para criar a tarefa já com data e hora.",
+      "Uso sem internet: o que você fizer fica guardado no aparelho e o sistema pergunta se deseja sincronizar quando a conexão voltar (você escolhe o tempo da pergunta em Configurações).",
+      "Menu em gaveta: no computador, o botão Mais; no celular, a folha Menu com todas as telas.",
+      "Enviar tarefa ou relatório por e-mail na hora, direto dos Detalhes e dos Relatórios.",
+      "Nova página Atualizações, com o histórico de novidades e aviso quando sai uma versão nova."
+    ],
+    "melhorias": [
+      "Mensagens de erro mais amigáveis, com o contato do suporte.",
+      "Cronômetro e tempos nunca saem do cartão da tarefa.",
+      "Ao editar tarefas antigas, o responsável atual nunca some e dá para escolher pessoas de fora da equipe.",
+      "Tema e preferências não se perdem mais ao recarregar rapidamente."
+    ]
+  },
+  {
+    "version": "1.6.0",
+    "date": "2026-12-02",
+    "novidades": [
+      "Nova tela Hoje: o seu dia em um só lugar (em andamento, atrasadas e para hoje).",
+      "Ações em lote: selecione várias tarefas para trocar responsável, mudar a data, concluir ou excluir de uma vez.",
+      "Atalhos de teclado (aperte ? para ver) e aviso de alterações não salvas."
+    ],
+    "melhorias": [
+      "Textos muito longos não estouram mais a tela.",
+      "Reforço de segurança no banco de dados para o perfil Funcionário."
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-11-25",
+    "novidades": [
+      "Notificações: quem recebe uma tarefa é avisado na hora e acompanha tudo que muda nas tarefas atribuídas a ele.",
+      "Manutenção dos dados: encontra e apaga tarefas de usuários excluídos."
+    ],
+    "melhorias": [
+      "Dashboard passa a contar corretamente as tarefas de pessoas removidas."
+    ]
+  }
+]
