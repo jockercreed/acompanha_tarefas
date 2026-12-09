@@ -344,6 +344,7 @@
   /* ---- Atualizações: confere se saiu versão nova (changelog.json no site) ---- */
   function checkUpdate(manual) {
     if (navigator.onLine === false) { if (manual) toast('Sem internet para verificar agora'); return Promise.resolve(); }
+    try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (r) { r && r.update(); }).catch(function () { }); } catch (x) { }
     return fetch('changelog.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
       if (!Array.isArray(list)) return; list = list.filter(function (v) { return v && v.version; }).sort(function (a, b) { return A.vcmp(b.version, a.version); });
       var was = A.updAvailable(); S.changelog = list; renderChrome();
@@ -353,11 +354,35 @@
     }).catch(function () { if (manual) toast('Não foi possível verificar agora. Tente de novo em instantes.', 'warn'); });
   }
   A.checkUpdate = checkUpdate;
+  /* Tela de carregamento enquanto atualiza (mantém a versão atual até a pessoa aceitar) */
+  function updOverlay(v) {
+    var o = document.getElementById('upd-ov'); if (!o) { o = document.createElement('div'); o.id = 'upd-ov'; document.body.appendChild(o); }
+    o.innerHTML = '<div class="upd-box"><div class="upd-spin"></div><b>Atualizando o Acompanha…</b><span>' + (v ? 'Indo para a versão v' + esc(v) + '. ' : '') + 'Não feche esta tela. Seus dados estão salvos.</span></div>';
+  }
   A.applyUpdate = function () {
-    busy(1, 'Atualizando…');
-    var done = function () { location.reload(); };
-    Promise.resolve().then(function () { return navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
-      .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; }).then(done, done);
+    if (S.updating) return; S.updating = 1;
+    var nv = S.changelog && S.changelog[0] ? S.changelog[0].version : ''; updOverlay(nv);
+    var gone = false, go = function () { if (gone) return; gone = true; setTimeout(function () { location.reload(); }, 900); };
+    var hard = function () {
+      if (gone) return;
+      Promise.resolve().then(function () { return navigator.serviceWorker && navigator.serviceWorker.getRegistrations ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
+        .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : 0; }).then(go, go);
+    };
+    if (!navigator.serviceWorker) return hard();
+    setTimeout(hard, 25000);
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg) return hard();
+      var ask = function () {
+        var sw = reg.active; if (!sw) return hard();
+        var ch = new MessageChannel(); ch.port1.onmessage = function () { go(); };
+        sw.postMessage({ type: 'usar-nova' }, [ch.port2]); setTimeout(function () { if (!gone) hard(); }, 10000);
+      };
+      reg.update().catch(function () { }).then(function () {
+        var w = reg.installing || reg.waiting;
+        if (!w || w.state === 'activated') return ask();
+        w.addEventListener('statechange', function () { if (w.state === 'activated') ask(); });
+      });
+    }).catch(hard);
   };
   setInterval(function () { if (S.me && document.visibilityState === 'visible') checkUpdate(); }, 10 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (S.me && document.visibilityState === 'visible') checkUpdate(); });

@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-09",
+    "titulo": "Você escolhe quando atualizar",
+    "resumo": "O sistema não muda de versão sozinho: ele avisa e você decide.",
+    "novidades": [
+      "Quando sai uma versão nova, o sistema continua na versão que você usa até você tocar em Atualizar agora.",
+      "Ao atualizar aparece uma tela de carregamento \"Atualizando…\" e o sistema abre já na versão nova."
+    ],
+    "melhorias": [
+      "Se o aparelho ficar com uma versão antiga guardada, o sistema se repara sozinho."
+    ]
+  },
+  {
     "version": "1.8.3",
     "date": "2026-12-09",
     "titulo": "Correção ao entrar e criar conta",
