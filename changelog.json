@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.15.1",
+    "date": "2026-12-24",
+    "titulo": "Tela do computador mais organizada",
+    "resumo": "No computador, o topo e o conteúdo agora ficam alinhados e centralizados.",
+    "novidades": [],
+    "melhorias": [
+      "Cartão de saudação mais compacto no computador"
+    ],
+    "correcoes": [
+      "Em telas grandes, o conteúdo não estica mais até as bordas e fica alinhado com o topo"
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-12-24",
     "titulo": "Sua marca em todo lugar",
