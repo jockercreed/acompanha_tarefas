@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-12-24",
+    "titulo": "Logo ao seu gosto e telas mais suaves",
+    "resumo": "Agora você escolhe como a logo aparece e a troca entre telas ficou mais suave.",
+    "novidades": [
+      "Em Configurações > Visual, escolha o formato da logo: solta, com caixinha ou redonda",
+      "Ao mudar de tela, o conteúdo aparece com uma transição suave"
+    ],
+    "melhorias": []
+  },
+  {
     "version": "1.12.2",
     "date": "2026-12-24",
     "titulo": "Logo mais limpa",

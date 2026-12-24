@@ -821,3 +821,15 @@ kbd { font: inherit; font-size: .85em; font-weight: 700; padding: 2px 8px; borde
 .brand .logo svg { width: 28px; height: 28px; }
 @media (max-width: 860px) { .brand img, .brand .logo { height: 32px; } .brand .logo { width: 32px; } }
 .auth-hero .brand, .auth-hero .brand .logo { color: #fff; }
+
+/* formato da logo (Configurações > Visual) */
+html[data-logo="box"] .brand img, html[data-logo="box"] .brand .logo { background: rgba(255, 255, 255, .2); border-radius: 10px; object-fit: cover; padding: 0; width: 34px; height: 34px; max-width: none; }
+html[data-logo="box"] .brand .logo svg { width: 22px; height: 22px; }
+html[data-logo="round"] .brand img, html[data-logo="round"] .brand .logo { background: rgba(255, 255, 255, .2); border-radius: 50%; object-fit: cover; width: 36px; height: 36px; max-width: none; }
+html[data-logo="round"] .brand .logo svg { width: 22px; height: 22px; }
+@media (max-width: 860px) { html[data-logo="box"] .brand img, html[data-logo="box"] .brand .logo, html[data-logo="round"] .brand img, html[data-logo="round"] .brand .logo { width: 36px; height: 36px; } }
+html[data-logo="box"] .auth-hero .brand .logo, html[data-logo="round"] .auth-hero .brand .logo { background: rgba(255, 255, 255, .2); }
+/* transição suave ao trocar de tela */
+@keyframes vtIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+main.vt { animation: vtIn .28s cubic-bezier(.2, .7, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) { main.vt { animation: none; } }

@@ -67,7 +67,7 @@
 
   /* ---------- Datas e tempo ---------- */
   A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  A.VERSION = '1.12.2'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
+  A.VERSION = '1.13.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };
@@ -241,6 +241,7 @@
     var rd = +p.radius; if (rd >= 6 && rd <= 24) s.setProperty('--radius', rd + 'px'); else s.removeProperty('--radius');
     root.setAttribute('data-bg', img ? '1' : '');
     var lc = document.getElementById('lay-css'), cl = p.layout === 'classic'; if (lc) lc.disabled = cl; root.setAttribute('data-layout', cl ? 'classic' : 'novo');
+    root.setAttribute('data-logo', ['none', 'box', 'round'].indexOf(p.logoStyle) >= 0 ? p.logoStyle : 'none');
     root.setAttribute('data-nav', p.navMode === 'static' ? 'static' : 'follow');
   };
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (A.prefs.theme === 'auto') A.applyTheme(); });

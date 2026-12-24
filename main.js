@@ -334,7 +334,7 @@
     else if (S.view === 'equipes') html = A.canView('equipes') ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
     else if (S.view === 'campos') html = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
     else html = A.settingsHtml();
-    if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (same && !full) window.scrollTo(0, sy); }
+    if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; var chg = main._v && main._v !== S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (chg) { main.classList.remove('vt'); void main.offsetWidth; main.classList.add('vt'); } if (same && !full) window.scrollTo(0, sy); }
     reopenDetails(od2);
     if (S.view === 'agenda') { var nb = $('#ag-body'); if (nb) { if (ags != null && main._ag) nb.scrollTop = ags; else { var nn = new Date(); nb.scrollTop = Math.max(0, (S.ag.mode !== 'month' ? (nn.getHours() - 1) * 56 : 0)); } main._ag = 1; } } else main._ag = 0;
     if (S.view === 'config' && DB.pushReady) A.pushRefresh();
@@ -1075,6 +1075,7 @@
       case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 90 : 100 }); render(true); break;
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
       case 'layout': A.savePrefs({ layout: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
+      case 'logo-style': A.savePrefs({ logoStyle: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'nav-mode': A.savePrefs({ navMode: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'rep-show': S.rep.show = el.getAttribute('data-v'); render(true); break;
       case 'fl-close': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = false; else S.fOpen = false; render(true); break;
