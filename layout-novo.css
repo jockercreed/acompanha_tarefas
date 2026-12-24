@@ -1,0 +1,65 @@
+/* =====================================================================
+   Layout flutuante (v1.11): cabeçalho de vidro, barra em pílula, cartões e campos macios
+   ===================================================================== */
+:root { --radius: 22px; --pill: 999px; --glass: rgba(255, 255, 255, .82); --glass-line: rgba(255, 255, 255, .7); --float-sh: 0 16px 40px rgba(10, 60, 64, .22); --card-sh: 0 8px 28px rgba(10, 124, 134, .09); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass: rgba(26, 42, 46, .82); --glass-line: rgba(255, 255, 255, .08); --float-sh: 0 16px 40px rgba(0, 0, 0, .55); --card-sh: 0 8px 28px rgba(0, 0, 0, .35); } }
+:root[data-theme="dark"] { --glass: rgba(26, 42, 46, .82); --glass-line: rgba(255, 255, 255, .08); --float-sh: 0 16px 40px rgba(0, 0, 0, .55); --card-sh: 0 8px 28px rgba(0, 0, 0, .35); }
+:root[data-density="compact"] { --radius: 18px; }
+/* Cartões */
+.card { border-color: transparent; box-shadow: var(--card-sh); }
+.page-h h1 { font-size: 1.9em; letter-spacing: -.04em; line-height: 1.08; }
+.page-h p { font-size: .98em; }
+.task { border-radius: 26px; }
+.task::before { top: 18px; bottom: 18px; }
+.pill { padding: 4px 11px; font-weight: 700; }
+/* Botões e campos */
+.btn { border-radius: 14px; min-height: 42px; font-weight: 700; border-color: transparent; background: var(--surface2); }
+.btn:hover { background: var(--accent-soft); }
+.btn.sm { min-height: 34px; border-radius: 12px; }
+.btn.primary { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #3df0dd 30%)); box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 38%, transparent); }
+.btn.primary:hover { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #3df0dd 30%)); }
+.btn.good, .btn.warn, .btn.danger.solid { border-color: transparent; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { border-radius: 16px; min-height: 46px; padding: 11px 14px; border-color: var(--line); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); outline: 0; }
+label { font-weight: 700; }
+.chip-btn { padding: 8px 15px; border-color: transparent; background: var(--surface); box-shadow: 0 4px 14px rgba(10, 124, 134, .07); }
+.seg { border-radius: var(--pill); border-color: transparent; box-shadow: 0 4px 14px rgba(10, 124, 134, .07); }
+.modal { border-radius: 28px; }
+.menu-panel { border-radius: 24px; box-shadow: var(--float-sh); }
+/* Cabeçalho flutuante: no computador, uma pílula de vidro/cor da marca */
+@media (min-width: 861px) {
+  .top { background: transparent; box-shadow: none; padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 0; }
+  .top-in { background: var(--top-bg, var(--accent)); color: var(--top-fg, var(--accent-fg)); border-radius: var(--pill); padding: 6px 12px 6px 14px; min-height: 58px; box-shadow: var(--float-sh); transition: box-shadow .2s, transform .2s; }
+  .tab { border-radius: var(--pill); } .tab[aria-current=page] { background: rgba(255, 255, 255, .26); }
+  .menu-panel { top: calc(82px + env(safe-area-inset-top, 0px)); }
+  .upd-bar { top: calc(82px + env(safe-area-inset-top, 0px)); }
+}
+/* No celular: cabeçalho transparente que vira vidro compacto ao rolar; botões redondos de vidro */
+@media (max-width: 860px) {
+  .top { background: transparent; color: var(--fg); box-shadow: none; transition: background .2s, box-shadow .2s, backdrop-filter .2s; padding-top: env(safe-area-inset-top, 0px); }
+  .top.scrolled { background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 var(--line); }
+  .top-in { min-height: 60px; padding: 6px 0; }
+  .brand { color: var(--fg); }
+  .brand img, .brand .logo { width: 40px; height: 40px; border-radius: 14px; box-shadow: 0 6px 18px rgba(10, 124, 134, .18); background-color: var(--surface); }
+  .brand .logo { color: var(--accent-ink); }
+  .top .icon-btn, #bell-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--glass); color: var(--fg); box-shadow: 0 6px 18px rgba(10, 124, 134, .14); backdrop-filter: blur(10px); }
+  #bell-btn { color: var(--fg); }
+  #me-btn.avatar { width: 42px; height: 42px; min-width: 42px; border-color: var(--surface); }
+  .upd-bar { top: calc(66px + env(safe-area-inset-top, 0px)); }
+  /* Barra de navegação em pílula flutuante */
+  .bottom { left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: var(--pill); background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--float-sh), 0 0 0 1px var(--glass-line); padding: 7px 8px; align-items: center; z-index: 40; }
+  .bottom a, .bottom button { border-radius: var(--pill); padding: 8px 2px 7px; font-size: .7em; font-weight: 700; transition: background .15s, color .15s; }
+  .bottom a[aria-current=page], .bottom button[aria-current=page] { background: var(--accent-soft); color: var(--accent-ink); }
+  .bottom .bplus { width: 56px; height: 56px; min-width: 56px; padding: 0; margin: -22px 4px 0; justify-self: center; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, #3df0dd 35%)); color: #fff; border: 4px solid var(--bg); border-radius: 50%; box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 50%, transparent); }
+  .bottom .bplus svg { width: 1.9em; height: 1.9em; }
+  .bottom:has(.bplus) { grid-auto-columns: 1fr; }
+  /* degradê para o conteúdo "entrar por baixo" da barra */
+  body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(110px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, var(--bg) 80%); pointer-events: none; z-index: 29; }
+  main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
+  .bulk { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  #toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  html[data-nav="static"] .bottom { position: static; margin: 8px 14px; }
+  html[data-nav="static"] body::after { display: none; }
+}
+html[data-bg="1"] body::after { display: none; }
+.search input { padding-left: 42px; } .search svg { left: 16px; }

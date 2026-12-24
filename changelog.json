@@ -1,5 +1,49 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2026-12-23",
+    "titulo": "Escolha o seu visual",
+    "resumo": "Agora você escolhe como quer ver o Acompanha: o visual novo ou o clássico de antes.",
+    "novidades": [
+      "Em Configurações > Visual, escolha entre Novo e Clássico, quando quiser"
+    ],
+    "melhorias": []
+  },
+  {
+    "version": "1.11.0",
+    "date": "2026-12-23",
+    "titulo": "Novo visual do Acompanha",
+    "resumo": "O sistema ficou mais bonito e mais fácil de usar com o dedo: barra de baixo flutuante, botão + no meio e cantos mais arredondados.",
+    "novidades": [
+      "Barra de baixo flutuante, com o botão + para criar tarefa rápido",
+      "No celular, o topo fica transparente e encolhe quando você desce a tela"
+    ],
+    "melhorias": [
+      "Cartões, botões e campos mais redondos e com mais espaço",
+      "Visual claro e escuro ajustados"
+    ]
+  },
+  {
+    "version": "1.10.1",
+    "date": "2026-12-16",
+    "titulo": "Foto de perfil mais bonita",
+    "resumo": "A foto de perfil ficou maior e bem redondinha.",
+    "novidades": [],
+    "melhorias": [
+      "Foto de perfil no topo, no menu e na lista de usuários agora é redonda e sem deformar."
+    ]
+  },
+  {
+    "version": "1.10.0",
+    "date": "2026-12-11",
+    "titulo": "Escolha quais avisos receber",
+    "resumo": "Agora cada pessoa decide quais avisos quer receber no sino e no celular.",
+    "novidades": [
+      "Em Configurações > Notificações você liga ou desliga: tarefa passada para você, comentários, mudanças no checklist e outras atualizações."
+    ],
+    "melhorias": []
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-09",
     "titulo": "Você escolhe quando atualizar",

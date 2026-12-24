@@ -67,7 +67,7 @@
 
   /* ---------- Datas e tempo ---------- */
   A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  A.VERSION = '1.9.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
+  A.VERSION = '1.12.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };
@@ -180,7 +180,7 @@
 
   /* ---------- Preferências (por pessoa) ---------- */
   var PK = 'ft_prefs';
-  A.DEFAULT_PREFS = { timeFmt: 'clock', theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
+  A.DEFAULT_PREFS = { timeFmt: 'clock', theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, n_atrib: true, n_coment: true, n_check: true, n_outros: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
   A.prefs = (function () { try { return Object.assign({}, A.DEFAULT_PREFS, JSON.parse(localStorage.getItem(PK) || '{}')); } catch (e) { return Object.assign({}, A.DEFAULT_PREFS); } })();
   A.savePrefs = function (patch, noSync) {
     Object.assign(A.prefs, patch);
@@ -240,6 +240,7 @@
     if (HEX.test(p.barColor)) { s.setProperty('--top-bg', p.barColor); s.setProperty('--top-fg', lum(p.barColor) > .5 ? '#10252A' : '#FFFFFF'); } else { s.removeProperty('--top-bg'); s.removeProperty('--top-fg'); }
     var rd = +p.radius; if (rd >= 6 && rd <= 24) s.setProperty('--radius', rd + 'px'); else s.removeProperty('--radius');
     root.setAttribute('data-bg', img ? '1' : '');
+    var lc = document.getElementById('lay-css'), cl = p.layout === 'classic'; if (lc) lc.disabled = cl; root.setAttribute('data-layout', cl ? 'classic' : 'novo');
     root.setAttribute('data-nav', p.navMode === 'static' ? 'static' : 'follow');
   };
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (A.prefs.theme === 'auto') A.applyTheme(); });

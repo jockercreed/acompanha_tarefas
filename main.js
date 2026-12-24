@@ -131,7 +131,8 @@
   var knownN = {};
   A.tnote = function (t, title, body, to) {
     if (!t || !S.me) return;
-    var seen = {}, uids = (to || (t.assignedTo ? [t.assignedTo] : [])).filter(function (u) { if (!u || u === S.me.uid || seen[u] || !S.members.some(function (m) { return m.uid === u; })) return false; seen[u] = 1; return true; });
+    var ty = /atribu|Nova tarefa/i.test(title) ? 'n_atrib' : /comentou/i.test(title) ? 'n_coment' : /checklist/i.test(title) ? 'n_check' : 'n_outros';
+    var seen = {}, uids = (to || (t.assignedTo ? [t.assignedTo] : [])).filter(function (u) { if (!u || u === S.me.uid || seen[u]) return false; var mb = S.members.filter(function (m) { return m.uid === u; })[0]; if (!mb || (mb.prefs && mb.prefs[ty] === false)) return false; seen[u] = 1; return true; });
     if (!uids.length) return;
     DB.notifAdd(S.wid, uids, { id: A.newId(), taskId: t.id, title: t.title, text: String(title + (body ? ' — ' + body : '')).slice(0, 220), by: S.me.name, at: now(), read: false });
     pn(uids, title, t.title + (body ? ' — ' + body : ''));
@@ -1073,6 +1074,7 @@
       case 'look-preset': { var lk = A.LOOKS[+el.getAttribute('data-i')]; A.savePrefs({ accent: lk.c, bgPreset: lk.bg, bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: lk.bg ? 90 : 100 }); render(true); break; }
       case 'bg-set': A.savePrefs({ bgImg: '', bgPreset: el.getAttribute('data-v') || '', glass: el.getAttribute('data-v') ? 90 : 100 }); render(true); break;
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
+      case 'layout': A.savePrefs({ layout: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'nav-mode': A.savePrefs({ navMode: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'rep-show': S.rep.show = el.getAttribute('data-v'); render(true); break;
       case 'fl-close': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = false; else S.fOpen = false; render(true); break;
@@ -1235,6 +1237,7 @@
     }
   });
 
+  (function () { var tick = 0; function sc() { if (tick) return; tick = 1; requestAnimationFrame(function () { tick = 0; var tp = document.querySelector('.top'); if (tp) tp.classList.toggle('scrolled', (window.scrollY || 0) > 24); }); } window.addEventListener('scroll', sc, { passive: true }); })();
   document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.classList && d.classList.contains('set-d')) { (S.setOpen = S.setOpen || {})[d.getAttribute('data-k')] = d.open; } }, true);
   document.addEventListener('change', function (e) {
     var el = e.target;
