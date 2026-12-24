@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.12.2",
+    "date": "2026-12-24",
+    "titulo": "Logo mais limpa",
+    "resumo": "A logo agora aparece solta, sem a caixinha em volta.",
+    "novidades": [],
+    "melhorias": [
+      "Logo sem fundo no topo do app e na tela de entrada"
+    ]
+  },
+  {
+    "version": "1.12.1",
+    "date": "2026-12-24",
+    "titulo": "Avisos na tela corrigidos",
+    "resumo": "Corrigimos um erro no visual novo em que os avisos ocupavam a tela inteira do celular.",
+    "novidades": [],
+    "melhorias": [],
+    "correcoes": [
+      "Os avisos (como \"Tipo aplicado\") voltaram a aparecer pequenos no topo da tela"
+    ]
+  },
+  {
     "version": "1.12.0",
     "date": "2026-12-23",
     "titulo": "Escolha o seu visual",

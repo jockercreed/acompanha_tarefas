@@ -40,7 +40,6 @@ label { font-weight: 700; }
   .top.scrolled { background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 var(--line); }
   .top-in { min-height: 60px; padding: 6px 0; }
   .brand { color: var(--fg); }
-  .brand img, .brand .logo { width: 40px; height: 40px; border-radius: 14px; box-shadow: 0 6px 18px rgba(10, 124, 134, .18); background-color: var(--surface); }
   .brand .logo { color: var(--accent-ink); }
   .top .icon-btn, #bell-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--glass); color: var(--fg); box-shadow: 0 6px 18px rgba(10, 124, 134, .14); backdrop-filter: blur(10px); }
   #bell-btn { color: var(--fg); }
@@ -57,7 +56,6 @@ label { font-weight: 700; }
   body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(110px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, var(--bg) 80%); pointer-events: none; z-index: 29; }
   main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
   .bulk { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
-  #toasts { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   html[data-nav="static"] .bottom { position: static; margin: 8px 14px; }
   html[data-nav="static"] body::after { display: none; }
 }
