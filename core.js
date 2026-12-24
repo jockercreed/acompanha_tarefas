@@ -67,7 +67,7 @@
 
   /* ---------- Datas e tempo ---------- */
   A.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  A.VERSION = '1.13.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
+  A.VERSION = '1.14.0'; /* ao lançar versão nova: troque aqui e acrescente a entrada no topo de changelog.json */
   A.today = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.dateStr = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   A.addDays = function (str, n) { var p = str.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n); return A.dateStr(d); };
@@ -180,7 +180,7 @@
 
   /* ---------- Preferências (por pessoa) ---------- */
   var PK = 'ft_prefs';
-  A.DEFAULT_PREFS = { timeFmt: 'clock', theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, n_atrib: true, n_coment: true, n_check: true, n_outros: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true };
+  A.DEFAULT_PREFS = { timeFmt: 'clock', theme: 'auto', accent: '#0A7C86', bell: '#FFFFFF', compact: false, warnMin: 15, sound: true, n_atrib: true, n_coment: true, n_check: true, n_outros: true, browserNotify: false, showWhy: true, showHow: true, showHist: true, hideDone: false, startView: 'tarefas', period: 'month', layout: 'list', confirm: true, greet: true, cardMeta: true, cardChips: true, navLabels: true, celebrate: true, fontSize: 'normal', fontFace: 'padrao', brandFont: 'Poppins', iconW: 'normal' };
   A.prefs = (function () { try { return Object.assign({}, A.DEFAULT_PREFS, JSON.parse(localStorage.getItem(PK) || '{}')); } catch (e) { return Object.assign({}, A.DEFAULT_PREFS); } })();
   A.savePrefs = function (patch, noSync) {
     Object.assign(A.prefs, patch);
@@ -209,9 +209,11 @@
   /* Personalização: fundo (foto ou degradê), cores das janelas e barras, cantos */
   A.BG = { aurora: 'linear-gradient(135deg,#0f2027,#203a43 50%,#2c5364)', oceano: 'linear-gradient(135deg,#0b3d6b,#1f7fb5 60%,#7cc4e8)', floresta: 'linear-gradient(135deg,#0d3b2e,#2f7d5b 60%,#a8d5ba)', por: 'linear-gradient(135deg,#5b1a3a,#e0583a 60%,#ffc875)', ameixa: 'linear-gradient(135deg,#2b1055,#6a4bb8 60%,#c3a6f0)', grafite: 'linear-gradient(135deg,#1c2227,#46535c)', areia: 'linear-gradient(135deg,#f6efe4,#e2d2b8)' };
   A.BG_NAMES = { aurora: 'Aurora', oceano: 'Oceano', floresta: 'Floresta', por: 'Pôr do sol', ameixa: 'Ameixa', grafite: 'Grafite', areia: 'Areia' };
+  A.BRAND_FONTS = ['Poppins', 'Montserrat', 'Raleway', 'Figtree', 'Questrial', 'Mulish', 'Exo 2', 'Maven Pro', 'Rubik', 'Quicksand', 'Jost', 'Josefin Sans'];
   A.LOOKS = [
     { n: 'Padrão', c: '#0A7C86', bg: '' }, { n: 'Oceano', c: '#2563EB', bg: 'oceano' }, { n: 'Floresta', c: '#16A34A', bg: 'floresta' },
-    { n: 'Pôr do sol', c: '#EA580C', bg: 'por' }, { n: 'Ameixa', c: '#7C3AED', bg: 'ameixa' }, { n: 'Grafite', c: '#334155', bg: 'grafite' }
+    { n: 'Pôr do sol', c: '#EA580C', bg: 'por' }, { n: 'Ameixa', c: '#7C3AED', bg: 'ameixa' }, { n: 'Grafite', c: '#334155', bg: 'grafite' },
+    { n: 'Rosa', c: '#DB2777', bg: '' }, { n: 'Índigo', c: '#4F46E5', bg: '' }, { n: 'Esmeralda', c: '#059669', bg: '' }, { n: 'Dourado', c: '#B45309', bg: '' }
   ];
   var HEX = /^#[0-9a-f]{6}$/i;
   A.applyLook = function (dark, s) {
@@ -242,6 +244,14 @@
     root.setAttribute('data-bg', img ? '1' : '');
     var lc = document.getElementById('lay-css'), cl = p.layout === 'classic'; if (lc) lc.disabled = cl; root.setAttribute('data-layout', cl ? 'classic' : 'novo');
     root.setAttribute('data-logo', ['none', 'box', 'round'].indexOf(p.logoStyle) >= 0 ? p.logoStyle : 'none');
+    var BF = { Poppins: 'Poppins:wght@500;600', Montserrat: 'Montserrat:wght@500;600', Raleway: 'Raleway:wght@500;700', Figtree: 'Figtree:wght@500;700', Questrial: 'Questrial', Mulish: 'Mulish:wght@600;800', 'Exo 2': 'Exo+2:wght@500;700', 'Maven Pro': 'Maven+Pro:wght@500;700', Rubik: 'Rubik:wght@500;600', Quicksand: 'Quicksand:wght@600;700', Jost: 'Jost:wght@500;600', 'Josefin Sans': 'Josefin+Sans:wght@500;700' };
+    var bf = BF[p.brandFont] ? p.brandFont : 'Poppins';
+    if (!document.getElementById('bf-' + bf.replace(/ /g, '_'))) { var lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.id = 'bf-' + bf.replace(/ /g, '_'); lk.href = 'https://fonts.googleapis.com/css2?family=' + BF[bf] + '&display=swap'; document.head.appendChild(lk); }
+    s.setProperty('--brand-font', '"' + bf + '", "Space Grotesk", Inter, system-ui, sans-serif');
+    root.setAttribute('data-fs', ['small', 'large', 'xl'].indexOf(p.fontSize) >= 0 ? p.fontSize : 'normal');
+    root.setAttribute('data-ff', ['classica', 'redonda'].indexOf(p.fontFace) >= 0 ? p.fontFace : 'padrao');
+    root.setAttribute('data-icw', ['thin', 'bold'].indexOf(p.iconW) >= 0 ? p.iconW : 'normal');
+    root.setAttribute('data-cm', p.cardMeta === false ? 'off' : 'on'); root.setAttribute('data-cc', p.cardChips === false ? 'off' : 'on'); root.setAttribute('data-nl', p.navLabels === false ? 'off' : 'on');
     root.setAttribute('data-nav', p.navMode === 'static' ? 'static' : 'follow');
   };
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (A.prefs.theme === 'auto') A.applyTheme(); });

@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-12-24",
+    "titulo": "Bom dia! Mais jeitos de deixar do seu jeito",
+    "resumo": "O Acompanha agora cumprimenta você com uma frase motivacional e tem mais opções para deixar o visual do seu gosto.",
+    "novidades": [
+      "Saudação \"Bom dia, seu nome\" com uma frase motivacional nova a cada vez que você entra (mais de 120 frases)",
+      "Confetes quando você conclui uma tarefa",
+      "Escolha a letra do nome da empresa (Poppins, Montserrat, Raleway e outras) em Configurações > Visual",
+      "Escolha o tamanho da letra, o tipo de letra e a espessura dos ícones",
+      "Escolha os 3 atalhos da barra de baixo e se aparece o nome embaixo dos ícones",
+      "Novas cores prontas: Rosa, Índigo, Esmeralda e Dourado"
+    ],
+    "melhorias": [
+      "Logo mais nítida (ao enviar uma logo nova, ela fica com melhor qualidade)",
+      "Opções para esconder horários e campos extras nos cartões de tarefa"
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-12-24",
     "titulo": "Logo ao seu gosto e telas mais suaves",

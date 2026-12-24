@@ -295,10 +295,16 @@
       if (fl.n >= 5 && Date.now() < (fl.t || 0) + 60000 * Math.min(10, fl.n - 4)) { var wt = Math.ceil(((fl.t || 0) + 60000 * Math.min(10, fl.n - 4) - Date.now()) / 1000); err.textContent = 'Muitas tentativas. Aguarde ' + wt + 's e tente de novo (ou use “Esqueci a senha”).'; btn.disabled = false; btn.textContent = old; return; }
       p = Promise.resolve(DB.signIn(email, pw)).then(function (r) { try { localStorage.removeItem('ft_fail'); } catch (e) { } return r; }, function (e) { try { localStorage.setItem('ft_fail', JSON.stringify({ n: (fl.n || 0) + 1, t: Date.now() })); } catch (x) { } throw e; });
     }
-    Promise.resolve(p).then(function (r) { if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = friendly(e); })
+    Promise.resolve(p).then(function (r) { if (r !== 'confirm') { try { sessionStorage.removeItem('ft_frase'); } catch (e) { } } if (r !== 'confirm' && mode === 'in') flash('Logado com sucesso!'); else if (r !== 'confirm' && mode === 'up') flash('Conta criada com sucesso!'); if (r === 'confirm') { err.style.color = 'var(--ok)'; err.textContent = 'Conta criada! Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, volte aqui e entre.'; } }).catch(function (e) { err.style.color = ''; err.textContent = friendly(e); })
       .then(function () { var b = $('#auth-form button[type=submit]'); if (b) { b.disabled = false; b.textContent = old; } });
   }
 
+  A.confetti = function () {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var box = document.createElement('div'); box.className = 'confetti'; var cs = ['#0A7C86', '#10a9b2', '#f5b301', '#ea580c', '#db2777', '#7c3aed', '#16a34a'];
+    for (var i = 0; i < 44; i++) { var s = document.createElement('i'); s.style.left = (Math.random() * 100) + '%'; s.style.background = cs[i % cs.length]; s.style.animationDelay = (Math.random() * .25) + 's'; s.style.animationDuration = (1.1 + Math.random() * .9) + 's'; s.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); s.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg'); box.appendChild(s); }
+    document.body.appendChild(box); setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 2400);
+  };
   /* ================= Render ================= */
   function now() { return Date.now(); }
   function renderChrome() {
@@ -334,8 +340,10 @@
     else if (S.view === 'equipes') html = A.canView('equipes') ? A.teamsHtml() : '<div class="empty"><h3>Só o gestor edita equipes e pessoas</h3></div>';
     else if (S.view === 'campos') html = A.isGestor() ? A.fieldsHtml() : '<div class="empty"><h3>Só o gestor edita os campos</h3></div>';
     else html = A.settingsHtml();
+    if (S.view === 'hoje' || S.view === 'tarefas') html = A.saudacaoHtml() + html;
     if (main._h !== html || main._v !== S.view) { var sy = window.scrollY, same = main._v === S.view; var chg = main._v && main._v !== S.view; main.innerHTML = html; main._h = html; main._v = S.view; if (chg) { main.classList.remove('vt'); void main.offsetWidth; main.classList.add('vt'); } if (same && !full) window.scrollTo(0, sy); }
     reopenDetails(od2);
+    try { var dn = S.tasks.filter(function (x) { return x.status === 'done' && x.assignedTo === S.me.uid; }).length; if (S._dn != null && dn > S._dn && A.prefs.celebrate !== false) A.confetti(); S._dn = dn; } catch (e) { }
     if (S.view === 'agenda') { var nb = $('#ag-body'); if (nb) { if (ags != null && main._ag) nb.scrollTop = ags; else { var nn = new Date(); nb.scrollTop = Math.max(0, (S.ag.mode !== 'month' ? (nn.getHours() - 1) * 56 : 0)); } main._ag = 1; } } else main._ag = 0;
     if (S.view === 'config' && DB.pushReady) A.pushRefresh();
     try { var sl = window.getSelection(); if (sl && sl.isCollapsed && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) sl.removeAllRanges(); } catch (e) { } // some navegadores mostram um cursor “|” solto no texto
@@ -941,7 +949,7 @@
     fr.readAsDataURL(file);
   }
   function logoFromFile(file) {
-    cropPhoto(file, { title: 'Ajustar logo da empresa', size: 192, type: 'image/png' }, function (u) { DB.saveWs(S.wid, { logo: u }).then(function () { toast('Logo atualizada'); }).catch(fail); });
+    cropPhoto(file, { title: 'Ajustar logo da empresa', size: 384, type: 'image/png' }, function (u) { DB.saveWs(S.wid, { logo: u }).then(function () { toast('Logo atualizada'); }).catch(fail); });
   }
   function logoFromFileOld(file) {
     var r = new FileReader();
@@ -1076,6 +1084,7 @@
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
       case 'layout': A.savePrefs({ layout: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'logo-style': A.savePrefs({ logoStyle: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
+      case 'frase-nova': A.fraseNova(); render(true); break;
       case 'nav-mode': A.savePrefs({ navMode: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'rep-show': S.rep.show = el.getAttribute('data-v'); render(true); break;
       case 'fl-close': if (el.getAttribute('data-sc') === 'rep') S.repFOpen = false; else S.fOpen = false; render(true); break;
@@ -1283,6 +1292,12 @@
     if (el.hasAttribute('data-pref')) {
       var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || k === 'idleMin' || k === 'syncAskMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;
       A.savePrefs(o); if (k === 'syncMode' && DB.pending) { DB.syncAuto = v === 'auto'; if (DB.syncAuto && DB.pending()) DB.queueSync(); else scheduleSync(); } if (k === 'syncAskMin') scheduleSync(); render(); if (k === 'warnMin') checkAlerts(); if (k === 'timeFmt') toast('Formato do tempo salvo: ' + ({ clock: 'relógio', full: 'por extenso', both: 'os dois' })[v]);
+    }
+    if (el.hasAttribute('data-navpick')) {
+      var np = (A.prefs.navPick || []).slice(), pos = parseInt(el.getAttribute('data-navpick'), 10);
+      var cur = A.chromeHtml ? A.$$('select[data-navpick]').map(function (x) { return x.value; }) : np; cur[pos] = el.value;
+      var seen = []; cur.forEach(function (x) { if (seen.indexOf(x) < 0) seen.push(x); });
+      A.savePrefs({ navPick: seen }); render(true); return;
     }
     if (el.hasAttribute('data-role')) {
       var uid = el.getAttribute('data-role'), um2 = S.members.filter(function (x) { return x.uid === uid; })[0], nv2 = el.value, lbl = el.options[el.selectedIndex].text;
