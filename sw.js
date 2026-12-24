@@ -1,5 +1,5 @@
 /* Service worker: deixa o app abrir mesmo sem internet (casca do app em cache). */
-var CACHE = 'acompanha-v39';
+var CACHE = 'acompanha-v41';
 var SHELL = ['./', 'index.html', 'styles.css', 'layout-novo.css', 'core.js', 'niches.js', 'views.js', 'frases.js', 'agenda.js', 'tour.js', 'main.js', 'db.js', 'xlsx-lite.js', 'supabase-config.js', 'boot.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 /* Versão fixa: o app continua na versão que a pessoa já usa até ela tocar em "Atualizar agora".

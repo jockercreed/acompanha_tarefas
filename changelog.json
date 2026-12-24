@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2026-12-24",
+    "titulo": "Sua marca em todo lugar",
+    "resumo": "Agora o sistema mostra a identidade da sua empresa: capa na saudação, cor por equipe e tela de entrada com a sua logo.",
+    "novidades": [
+      "Tela de entrada com a logo e o nome da sua empresa (depois do primeiro acesso no aparelho)",
+      "Capa da saudação: escolha uma foto para o fundo do cartão \"Bom dia\"",
+      "Cor por equipe: cada equipe ganha uma faixa colorida no topo dos cartões de tarefa",
+      "Nova área \"Minha marca\" em Configurações > Visual, reunindo formato da logo, letra do nome, capa e cor por equipe"
+    ],
+    "melhorias": []
+  },
+  {
+    "version": "1.14.1",
+    "date": "2026-12-24",
+    "titulo": "Saudação mais limpa",
+    "resumo": "A saudação agora aparece só com o texto, sem o desenho.",
+    "novidades": [],
+    "melhorias": [
+      "Saudação \"Bom dia\" sem emoji"
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-12-24",
     "titulo": "Bom dia! Mais jeitos de deixar do seu jeito",

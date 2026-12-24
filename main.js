@@ -220,7 +220,7 @@
     S.me = { uid: user.uid, name: p.name, email: p.email || user.email, role: p.role, dept: p.dept || '' }; S.wid = p.wid; S.ready = {}; prefsLoaded = false;
     var done = function (k) { return function (v) { S[k] = v; S.ready[k] = 1; changed(); }; };
     unsub = DB.listen(p.wid, {
-      ws: function (w) { S.ws = w || {}; S.ready.ws = 1; changed(); },
+      ws: function (w) { S.ws = w || {}; S.ready.ws = 1; try { if (S.ws.name || S.ws.logo) localStorage.setItem('ft_brand', JSON.stringify({ name: S.ws.name || '', logo: S.ws.logo || '' })); } catch (e) { } changed(); },
       tasks: function (v) { S.rawTasks = v; S.ready.tasks = 1; changed(); }, teams: done('teams'), people: done('people'),
       departments: function (v) { S.departments = v; changed(); },
       comments: function (v) { S.comments = v; changed(); },
@@ -1084,6 +1084,7 @@
       case 'look-reset': { var kk = el.getAttribute('data-k'); if (kk === 'all') A.savePrefs({ accent: '#0A7C86', bgPreset: '', bgImg: '', bgDim: 30, bgBlur: 0, cardColor: '', barColor: '', pageColor: '', glass: 100, radius: 14 }); else { var ro = {}; ro[kk] = ''; A.savePrefs(ro); } render(true); break; }
       case 'layout': A.savePrefs({ layout: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'logo-style': A.savePrefs({ logoStyle: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
+      case 'greet-cover-del': A.savePrefs({ greetCover: '' }); render(true); break;
       case 'frase-nova': A.fraseNova(); render(true); break;
       case 'nav-mode': A.savePrefs({ navMode: el.getAttribute('data-v') }); A.applyTheme(); render(true); break;
       case 'rep-show': S.rep.show = el.getAttribute('data-v'); render(true); break;
@@ -1288,6 +1289,7 @@
     if (el.id === 'r-to') { S.rep.to = el.value; render(true); }
     if (el.id === 'r-group') { S.rep.group = el.value; render(true); }
     if (el.id === 'd-group') { S.dash.group = el.value; render(true); }
+    if (el.id === 'greet-cover' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1000, 0.75).then(function (u) { busy(-1); A.savePrefs({ greetCover: u }); render(true); toast('Capa salva'); }, function () { busy(-1); toast('Não consegui usar essa imagem.'); }); el.value = ''; }
     if (el.id === 'bg-file' && el.files[0]) { busy(1, 'Preparando a imagem…'); imgResize(el.files[0], 1600, 0.72).then(function (u) { busy(-1); A.savePrefs({ bgImg: u, bgPreset: '', bgDim: 30, glass: 90 }); render(true); toast('Fundo aplicado'); }).catch(function (x) { busy(-1); fail(x); }); el.value = ''; return; }
     if (el.hasAttribute('data-pref')) {
       var k = el.getAttribute('data-pref'), v = el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : (k === 'warnMin' || k === 'idleMin' || k === 'syncAskMin' || el.type === 'range' ? parseInt(el.value, 10) : el.value), o = {}; o[k] = v;

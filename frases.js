@@ -64,6 +64,7 @@
   A.saudacaoHtml = function () {
     if (A.prefs.greet === false) return '';
     var g = A.saudacao(), nm = A.primeiroNome();
-    return '<section class="greet" aria-label="Saudação"><div class="g-tx"><h2>' + g[0] + (nm ? ', ' + A.esc(nm) : '') + ' <span class="g-e">' + g[1] + '</span></h2><p>' + A.esc(A.fraseAtual()) + '</p></div><button type="button" class="g-n" data-act="frase-nova" aria-label="Outra frase" title="Outra frase">' + A.ic('spark') + '</button></section>';
+    var cv = A.safeImg(A.prefs.greetCover || '');
+    return '<section class="greet' + (cv ? ' cover' : '') + '" aria-label="Saudação"' + (cv ? ' style="background-image:linear-gradient(135deg, rgba(0,0,0,.55), rgba(0,0,0,.2)), url(\'' + A.esc(cv) + '\')"' : '') + '><div class="g-tx"><h2>' + g[0] + (nm ? ', ' + A.esc(nm) : '') + '</h2><p>' + A.esc(A.fraseAtual()) + '</p></div><button type="button" class="g-n" data-act="frase-nova" aria-label="Outra frase" title="Outra frase">' + A.ic('spark') + '</button></section>';
   };
 })();
