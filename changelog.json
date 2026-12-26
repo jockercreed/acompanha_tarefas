@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.15.2",
+    "date": "2026-12-26",
+    "titulo": "Configurações aproveitam melhor a tela",
+    "resumo": "No computador, as configurações e o conteúdo usam melhor o espaço da tela.",
+    "novidades": [],
+    "melhorias": [
+      "Configurações em duas colunas no computador, sem espaço vazio",
+      "Conteúdo mais largo em telas grandes"
+    ],
+    "correcoes": [
+      "Botões de escolha (como o formato da logo) não quebram mais o nome em duas linhas"
+    ]
+  },
+  {
     "version": "1.15.1",
     "date": "2026-12-24",
     "titulo": "Tela do computador mais organizada",

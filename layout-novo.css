@@ -31,9 +31,9 @@ label { font-weight: 700; }
   .top { background: transparent; box-shadow: none; padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 0; }
   .top-in { background: var(--top-bg, var(--accent)); color: var(--top-fg, var(--accent-fg)); border-radius: var(--pill); padding: 6px 12px 6px 14px; min-height: 58px; box-shadow: var(--float-sh); transition: box-shadow .2s, transform .2s; }
   .tab { border-radius: var(--pill); } .tab[aria-current=page] { background: rgba(255, 255, 255, .26); }
-  .top-in { max-width: 1148px; }
-  .menu-panel { top: calc(82px + env(safe-area-inset-top, 0px)); right: max(16px, calc((100vw - 1180px) / 2 + 16px)); }
-  .notif { top: calc(82px + env(safe-area-inset-top, 0px)); right: max(16px, calc((100vw - 1180px) / 2 + 16px)); }
+  .top-in { max-width: calc(var(--wrap, 1180px) - 32px); }
+  .menu-panel { top: calc(82px + env(safe-area-inset-top, 0px)); right: max(16px, calc((100vw - var(--wrap, 1180px)) / 2 + 16px)); }
+  .notif { top: calc(82px + env(safe-area-inset-top, 0px)); right: max(16px, calc((100vw - var(--wrap, 1180px)) / 2 + 16px)); }
   .greet { padding: 16px 22px; margin-bottom: 20px; } .greet h2 { font-size: 1.35em; }
   .upd-bar { top: calc(82px + env(safe-area-inset-top, 0px)); }
 }
